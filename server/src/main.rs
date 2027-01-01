@@ -1,6 +1,8 @@
 //! Serves the prerendered site and the API that will replace Netlify Functions.
 
+mod auth;
 mod b2;
+mod cloudflare;
 mod db;
 mod routes;
 
@@ -29,7 +31,9 @@ use tower_http::{
 };
 use tracing_subscriber::EnvFilter;
 
-use crate::{b2::B2, routes::admin_media::DEFAULT_SOFT_LIMIT_BYTES};
+use crate::{
+    auth::Auth, b2::B2, cloudflare::Cloudflare, routes::admin_media::DEFAULT_SOFT_LIMIT_BYTES,
+};
 
 /// One connection behind a lock: plenty for a single-admin portfolio.
 type Db = Arc<Mutex<Connection>>;
@@ -40,6 +44,9 @@ struct AppState {
     /// `None` until B2 is configured; routes that need it answer 503.
     b2: Option<Arc<B2>>,
     soft_limit_bytes: u64,
+    auth: Arc<Auth>,
+    /// `None` until Cloudflare is configured; changes then skip the purge.
+    cloudflare: Option<Arc<Cloudflare>>,
 }
 
 #[derive(Serialize)]
@@ -94,6 +101,17 @@ async fn revalidate_html(request: Request, next: Next) -> Response {
     response
 }
 
+/// Everything under /api/admin needs a signed-in admin, except what the auth
+/// router adds after the check.
+fn admin_router(state: &AppState) -> Router<AppState> {
+    routes::admin_media::router()
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_admin,
+        ))
+        .merge(auth::router())
+}
+
 fn app(state: AppState, static_dir: &Path) -> Router {
     let assets = Router::new()
         .fallback_service(ServeDir::new(static_dir.join("assets")))
@@ -105,7 +123,7 @@ fn app(state: AppState, static_dir: &Path) -> Router {
 
     let router = Router::new()
         .route("/api/health", get(health))
-        .nest("/api/admin", routes::admin_media::router())
+        .nest("/api/admin", admin_router(&state))
         // Unknown API paths are errors, not pages.
         .route("/api/{*path}", any(|| async { StatusCode::NOT_FOUND }))
         .nest_service("/assets", assets);
@@ -184,21 +202,27 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let b2 = B2::from_env()?.map(Arc::new);
-    if b2.is_some() {
-        tracing::warn!("/api/admin has NO authentication yet: do not expose it");
-    } else {
+    if b2.is_none() {
         tracing::warn!("B2 is not configured: uploads and deletes are disabled");
+    }
+    let auth = Auth::from_env()?;
+    if auth.is_disabled() {
+        tracing::warn!("AUTH_MODE is unset: the admin API is disabled");
     }
     let state = AppState {
         db: Arc::new(Mutex::new(db::open(&db_path)?)),
         b2,
         soft_limit_bytes: setting("B2_SOFT_LIMIT_BYTES", &DEFAULT_SOFT_LIMIT_BYTES.to_string())
             .parse()?,
+        auth: Arc::new(auth),
+        cloudflare: Cloudflare::from_env(),
     };
     let listener = tokio::net::TcpListener::bind(SocketAddr::new(host, port)).await?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
-    axum::serve(listener, app(state, &static_dir))
+    // The peer address is what login attempts are limited by.
+    let service = app(state, &static_dir).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
@@ -234,6 +258,8 @@ mod tests {
                 db: Arc::new(Mutex::new(conn)),
                 b2: None,
                 soft_limit_bytes: DEFAULT_SOFT_LIMIT_BYTES,
+                auth: Arc::new(Auth::disabled()),
+                cloudflare: None,
             };
             let response = app(state, &self.0)
                 .oneshot(Request::get(uri).body(Body::empty()).unwrap())

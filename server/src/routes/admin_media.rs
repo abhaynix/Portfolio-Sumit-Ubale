@@ -4,9 +4,8 @@ use std::collections::HashMap;
 
 use axum::{
     Json, Router,
-    extract::{Path, Request, State},
+    extract::{Path, State},
     http::StatusCode,
-    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
@@ -18,6 +17,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     b2::{self, B2, B2Error},
+    cloudflare::purge_portfolio_cache,
 };
 
 /// 10 GiB, and the point (8 GiB) from which the admin panel should warn.
@@ -42,14 +42,6 @@ pub fn router() -> Router<AppState> {
         .route("/media/commit", post(commit))
         .route("/media/{id}", delete(delete_media))
         .route("/storage", get(storage))
-        // TODO(PR-3): require_admin
-        .route_layer(middleware::from_fn(require_admin))
-}
-
-/// TODO(PR-3): require_admin. This lets every request through, so these routes
-/// must not be reachable from the internet yet.
-async fn require_admin(request: Request, next: Next) -> Response {
-    next.run(request).await
 }
 
 struct ApiError(StatusCode, String);
@@ -217,6 +209,7 @@ async fn create_album(
     if inserted == 0 {
         return Err(ApiError::new(StatusCode::CONFLICT, "slug already exists"));
     }
+    purge_portfolio_cache(state.cloudflare.clone(), &album.slug);
     Ok((StatusCode::CREATED, Json(album)))
 }
 
@@ -235,18 +228,18 @@ async fn delete_album(
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
     let album_id = id.clone();
-    let keys = with_db(&state, move |conn| {
+    let (slug, keys) = with_db(&state, move |conn| {
         let tx = conn.transaction()?;
-        let exists = tx
+        let slug: Option<String> = tx
             .query_row(
-                "SELECT 1 FROM albums WHERE id = ?1",
+                "SELECT slug FROM albums WHERE id = ?1",
                 [&album_id],
-                |_| Ok(()),
+                |row| row.get(0),
             )
             .optional()?;
-        if exists.is_none() {
+        let Some(slug) = slug else {
             return Ok(None);
-        }
+        };
         // Detach pending uploads so none can be committed from here on. The
         // sweep removes their objects once their URLs have expired.
         tx.execute(
@@ -261,7 +254,7 @@ async fn delete_album(
             .query_map([&album_id], |row| row.get(0))?
             .collect::<rusqlite::Result<Vec<String>>>()?;
         tx.commit()?;
-        Ok(Some(keys))
+        Ok(Some((slug, keys)))
     })
     .await?
     .ok_or_else(|| ApiError::not_found("album"))?;
@@ -274,6 +267,7 @@ async fn delete_album(
         conn.execute("DELETE FROM albums WHERE id = ?1", [&id])
     })
     .await?;
+    purge_portfolio_cache(state.cloudflare.clone(), &slug);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -595,14 +589,21 @@ async fn commit(
         if inserted == 1 {
             tx.execute("DELETE FROM uploads WHERE id = ?1", [&media_id])?;
         }
+        let slug: Option<String> = tx
+            .query_row(
+                "SELECT a.slug FROM media m JOIN albums a ON a.id = m.album_id
+                 WHERE m.id = ?1",
+                [&media_id],
+                |row| row.get(0),
+            )
+            .optional()?;
         tx.commit()?;
-        Ok(inserted)
+        Ok(slug.filter(|_| inserted == 1))
     })
     .await?;
 
-    if inserted == 0 {
-        return Err(unknown());
-    }
+    let slug = inserted.ok_or_else(unknown)?;
+    purge_portfolio_cache(state.cloudflare.clone(), &slug);
     Ok((
         StatusCode::CREATED,
         Json(Committed {
@@ -617,11 +618,12 @@ async fn delete_media(
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
     let media_id = id.clone();
-    let keys: [String; 2] = with_db(&state, move |conn| {
+    let (keys, slug): ([String; 2], String) = with_db(&state, move |conn| {
         conn.query_row(
-            "SELECT thumb_key, display_key FROM media WHERE id = ?1",
+            "SELECT m.thumb_key, m.display_key, a.slug
+             FROM media m JOIN albums a ON a.id = m.album_id WHERE m.id = ?1",
             [media_id],
-            |row| Ok([row.get(0)?, row.get(1)?]),
+            |row| Ok(([row.get(0)?, row.get(1)?], row.get(2)?)),
         )
         .optional()
     })
@@ -633,6 +635,7 @@ async fn delete_media(
         conn.execute("DELETE FROM media WHERE id = ?1", [id])
     })
     .await?;
+    purge_portfolio_cache(state.cloudflare.clone(), &slug);
     Ok(StatusCode::NO_CONTENT)
 }
 

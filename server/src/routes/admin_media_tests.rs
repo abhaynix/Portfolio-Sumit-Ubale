@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use super::*;
-use crate::db;
+use crate::{auth::Auth, cloudflare::Cloudflare, db};
 
 /// Stands in for B2: answers HEAD with a stored size and records deletes.
 #[derive(Clone, Default)]
@@ -70,6 +70,8 @@ impl Api {
             db: Arc::new(Mutex::new(conn)),
             b2: Some(Arc::new(b2::test_client(&endpoint))),
             soft_limit_bytes,
+            auth: Arc::new(Auth::disabled()),
+            cloudflare: None,
         };
         Self { state, fake }
     }
@@ -342,4 +344,51 @@ async fn media_stays_listed_when_b2_refuses_the_delete() {
     assert_eq!(status, StatusCode::BAD_GATEWAY);
     let (_, storage) = api.call("GET", "/storage", Value::Null).await;
     assert_eq!(storage["usedBytes"], 14);
+}
+
+#[tokio::test]
+async fn changes_purge_the_portfolio_and_album_urls() {
+    let (sent, mut purges) = tokio::sync::mpsc::unbounded_channel();
+    let cloudflare = Router::new().fallback(move |request: Request| {
+        let sent = sent.clone();
+        async move {
+            assert_eq!(request.uri().path(), "/zones/zone/purge_cache");
+            assert_eq!(request.headers()[header::AUTHORIZATION], "Bearer token");
+            let body = to_bytes(request.into_body(), 4096).await.unwrap();
+            sent.send(serde_json::from_slice::<Value>(&body).unwrap())
+                .unwrap();
+            Json(json!({ "success": true }))
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, cloudflare).await.unwrap() });
+
+    let mut api = Api::new(DEFAULT_SOFT_LIMIT_BYTES).await;
+    api.state.cloudflare = Some(Arc::new(Cloudflare::new(
+        &url,
+        "zone".to_owned(),
+        "token".to_owned(),
+    )));
+    let expected = json!({ "files": [
+        "https://supf.in/api/portfolio",
+        "https://supf.in/api/portfolio/albums/haldi",
+    ]});
+    let mut next = async || {
+        let purge = tokio::time::timeout(std::time::Duration::from_secs(5), purges.recv());
+        assert_eq!(purge.await.unwrap().unwrap(), expected);
+    };
+
+    let album = api.album().await;
+    next().await;
+    let (_, presigned) = api.presign(&album, 1, 2).await;
+    api.upload(&presigned, 1, 2);
+    let (_, committed) = api.commit(&album, &presigned).await;
+    next().await;
+    let uri = format!("/media/{}", committed["id"].as_str().unwrap());
+    api.call("DELETE", &uri, Value::Null).await;
+    next().await;
+    api.call("DELETE", &format!("/albums/{album}"), Value::Null)
+        .await;
+    next().await;
 }

@@ -5,16 +5,21 @@ edition = "2024"
 publish = false
 
 [dependencies]
+argon2 = { version = "0.5", features = ["std"] }
 axum = "0.8"
+base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 dotenvy = "0.15"
 getrandom = "0.4"
+hmac = "0.13.0"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
 # B2's S3 API needs only request signing, so no AWS SDK.
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 rusty-s3 = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11.3"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
 tower-http = { version = "0.7", features = ["compression-gzip", "cors", "fs", "trace"] }
 tracing = "0.1"
@@ -22,6 +27,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+rand = "0.8"
+rsa = "0.9"
 # `oneshot`, to call the router in tests without opening a socket.
 tower = { version = "0.5", features = ["util"] }
 
