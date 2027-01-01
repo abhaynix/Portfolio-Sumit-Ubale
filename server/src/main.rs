@@ -1,0 +1,290 @@
+//! Serves the prerendered site and the API that will replace Netlify Functions.
+
+mod db;
+
+use std::{
+    env,
+    error::Error,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+
+use axum::{
+    Json, Router,
+    extract::{Request, State},
+    http::{HeaderValue, StatusCode, header},
+    middleware::{self, Next},
+    response::Response,
+    routing::{any, get},
+};
+use rusqlite::Connection;
+use serde::Serialize;
+use tower_http::{
+    compression::CompressionLayer,
+    services::{ServeDir, ServeFile},
+    trace::TraceLayer,
+};
+use tracing_subscriber::EnvFilter;
+
+/// One connection behind a lock: plenty for a single-admin portfolio.
+type Db = Arc<Mutex<Connection>>;
+
+#[derive(Serialize)]
+struct Health {
+    status: &'static str,
+    db: &'static str,
+}
+
+async fn health(State(db): State<Db>) -> (StatusCode, Json<Health>) {
+    // SQLite calls block, so they run off the async workers.
+    let connected = tokio::task::spawn_blocking(move || {
+        db.lock()
+            .is_ok_and(|conn| conn.query_row("SELECT 1", [], |_| Ok(())).is_ok())
+    })
+    .await
+    .unwrap_or(false);
+
+    let (code, status, db) = if connected {
+        (StatusCode::OK, "ok", "connected")
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, "error", "disconnected")
+    };
+    (code, Json(Health { status, db }))
+}
+
+/// Vite puts a content hash in every file name under /assets, so a file that
+/// was found can be cached for good. Misses must not be.
+async fn cache_assets(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let status = response.status();
+    if status.is_success() || status == StatusCode::NOT_MODIFIED {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    }
+    response
+}
+
+/// HTML names the hashed assets, so browsers must revalidate it after a deploy.
+async fn revalidate_html(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let is_html = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value.as_bytes().starts_with(b"text/html"));
+    if is_html {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    }
+    response
+}
+
+fn app(db: Db, static_dir: &Path) -> Router {
+    let assets = Router::new()
+        .fallback_service(ServeDir::new(static_dir.join("assets")))
+        .layer(middleware::from_fn(cache_assets));
+
+    // /gallery answers with gallery/index.html directly. A redirect to
+    // /gallery/ would disagree with the canonical URLs.
+    let pages = ServeDir::new(static_dir).redirect_to_trailing_slash(false);
+
+    let router = Router::new()
+        .route("/api/health", get(health))
+        // Unknown API paths are errors, not pages.
+        .route("/api/{*path}", any(|| async { StatusCode::NOT_FOUND }))
+        .nest_service("/assets", assets);
+
+    let not_found = static_dir.join("404.html");
+    let router = if not_found.is_file() {
+        router.fallback_service(pages.not_found_service(ServeFile::new(not_found)))
+    } else {
+        router.fallback_service(pages.fallback(ServeFile::new(static_dir.join("index.html"))))
+    };
+
+    router
+        .layer(middleware::from_fn(revalidate_html))
+        .layer(CompressionLayer::new())
+        .layer(TraceLayer::new_for_http())
+        .with_state(db)
+}
+
+/// Resolves on Ctrl+C (SIGINT) or, on Unix, SIGTERM.
+async fn shutdown_signal() {
+    let interrupt = async {
+        tokio::signal::ctrl_c()
+            .await
+            .expect("cannot listen for SIGINT");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        use tokio::signal::unix::{SignalKind, signal};
+        signal(SignalKind::terminate())
+            .expect("cannot listen for SIGTERM")
+            .recv()
+            .await;
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        () = interrupt => {}
+        () = terminate => {}
+    }
+    tracing::info!("shutting down");
+}
+
+/// Reads an optional setting, falling back to `default` when unset or empty.
+fn setting(name: &str, default: &str) -> String {
+    env::var(name)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| default.to_owned())
+}
+
+// Two workers: the VPS is shared and this service is mostly waiting on I/O.
+#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
+async fn main() -> Result<(), Box<dyn Error>> {
+    // A missing .env is normal: production sets real environment variables.
+    dotenvy::dotenv().ok();
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| EnvFilter::new("info,tower_http=info")),
+        )
+        .init();
+
+    let port: u16 = setting("PORT", "8080").parse()?;
+    // Loopback by default: a reverse proxy is expected in front.
+    let host: IpAddr = setting("HOST", &Ipv4Addr::LOCALHOST.to_string()).parse()?;
+    let db_path = PathBuf::from(setting("DB_PATH", "./data/portfolio.db"));
+    let static_dir = PathBuf::from(setting("STATIC_DIR", "../dist"));
+
+    if !static_dir.join("index.html").is_file() {
+        tracing::warn!(
+            "no index.html in {}: run `npm run build` first",
+            static_dir.display()
+        );
+    }
+
+    let db = Arc::new(Mutex::new(db::open(&db_path)?));
+    let listener = tokio::net::TcpListener::bind(SocketAddr::new(host, port)).await?;
+    tracing::info!("listening on http://{}", listener.local_addr()?);
+
+    axum::serve(listener, app(db, &static_dir))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use axum::body::{Body, to_bytes};
+    use tower::ServiceExt;
+
+    use super::*;
+
+    /// A throwaway copy of the shape `npm run build` produces.
+    struct Site(PathBuf);
+
+    impl Site {
+        fn new() -> Self {
+            let dir = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+            fs::create_dir_all(dir.join("assets")).unwrap();
+            fs::create_dir_all(dir.join("gallery")).unwrap();
+            fs::write(dir.join("index.html"), "home").unwrap();
+            fs::write(dir.join("gallery/index.html"), "gallery").unwrap();
+            fs::write(dir.join("assets/app-abc123.js"), "js").unwrap();
+            Self(dir)
+        }
+
+        async fn get(&self, uri: &str) -> (StatusCode, Option<String>, String) {
+            let conn = Connection::open_in_memory().unwrap();
+            db::init(&conn).unwrap();
+            let response = app(Arc::new(Mutex::new(conn)), &self.0)
+                .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+
+            let status = response.status();
+            let cache = response
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .map(|value| value.to_str().unwrap().to_owned());
+            let body = to_bytes(response.into_body(), 1024).await.unwrap();
+            (status, cache, String::from_utf8(body.to_vec()).unwrap())
+        }
+    }
+
+    impl Drop for Site {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[tokio::test]
+    async fn health_returns_200() {
+        let (status, _, body) = Site::new().get("/api/health").await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({ "status": "ok", "db": "connected" })
+        );
+    }
+
+    #[tokio::test]
+    async fn serves_prerendered_pages_without_redirecting() {
+        let site = Site::new();
+        for uri in ["/gallery", "/gallery/", "/gallery?category=haldi"] {
+            let (status, cache, body) = site.get(uri).await;
+            assert_eq!(
+                (status, body.as_str()),
+                (StatusCode::OK, "gallery"),
+                "{uri}"
+            );
+            assert_eq!(cache.as_deref(), Some("no-cache"), "{uri}");
+        }
+    }
+
+    #[tokio::test]
+    async fn unknown_routes_fall_back_to_index() {
+        let (status, _, body) = Site::new().get("/no/such/page").await;
+        assert_eq!((status, body.as_str()), (StatusCode::OK, "home"));
+    }
+
+    #[tokio::test]
+    async fn unknown_routes_use_404_html_when_present() {
+        let site = Site::new();
+        fs::write(site.0.join("404.html"), "missing").unwrap();
+
+        let (status, _, body) = site.get("/no/such/page").await;
+        assert_eq!((status, body.as_str()), (StatusCode::NOT_FOUND, "missing"));
+    }
+
+    #[tokio::test]
+    async fn only_assets_that_exist_are_immutable() {
+        let site = Site::new();
+
+        let (status, cache, _) = site.get("/assets/app-abc123.js").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            cache.as_deref(),
+            Some("public, max-age=31536000, immutable")
+        );
+
+        let (status, cache, _) = site.get("/assets/gone.js").await;
+        assert_eq!((status, cache), (StatusCode::NOT_FOUND, None));
+    }
+
+    #[tokio::test]
+    async fn unknown_api_paths_are_not_pages() {
+        let (status, _, _) = Site::new().get("/api/nope").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+}

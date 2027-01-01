@@ -1,61 +1,48 @@
 # CLAUDE.md
 
 Guidance for Claude Code and other coding agents working in this repository.
+See [README.md](README.md) for setup and structure.
 
-**The technical reference is [AGENTS.md](AGENTS.md).** Read it first — it
-describes the data model, the script layout per page, the motion system and the
-deployment config. This file only adds the things most likely to be got wrong.
+## Architecture
 
-## Ground rules
-
-- **Static site, no build step.** Plain HTML/CSS/vanilla JS. Do not add React,
-  Next.js, Vue, Three.js, a bundler, or a `package.json`. There is nothing to
-  compile — files are served exactly as authored.
-- **Do not migrate the CDN or image hosting.** Image URLs live in
-  `data/portfolio.json`.
-- **Do not add dependencies** for something a few lines of code can do.
-- Preserve existing URLs, canonical tags, SEO copy and design unless the task
-  is explicitly about changing them.
+- **Frontend:** React 19 + TypeScript, built by Vite 8 and prerendered with
+  vite-react-ssg; react-router 6, TanStack Query, GSAP + ScrollTrigger, Lenis,
+  plain CSS.
+- **Backend today:** Netlify Functions in `netlify/functions/` (admin and B2).
+- **Backend in progress:** `server/`, Rust (axum + SQLite), meant to replace the
+  functions on a shared 4 GB VPS. Keep its memory use and dependencies small.
 
 ## Run and verify
 
 ```bash
-python3 -m http.server 8000        # serve; file:// will not work
-node tests/check-portfolio-data.mjs # data <-> filter-chip integrity
-node --check scripts/<file>.js      # syntax
+npm run dev
+npm run build          # typecheck + prerender; run before calling a change done
+npm run lint
+npm run check:data     # after editing portfolio data or category chips
+cd server && cargo test   # after `npm run build` to also try `cargo run`
 ```
-
-Run the data check after touching `data/portfolio.json` or the filter chips in
-`pages/portfolio.html`.
 
 ## The traps
 
-1. **The GSAP global is `window.gsap`, lowercase.** `window.GSAP` is undefined.
-2. **Category slug = the key in `portfolio.images`.** A filter chip whose
-   `data-category` does not match a key renders an empty grid with no error.
-   The test catches this; run it.
-3. **Sub-pages have empty `#main-nav` / `#main-footer` placeholders** filled by
-   `Core.DOM.injectGlobalComponents()`. A page that does not call it ships with
-   no navigation and no footer.
-4. **Script order is load-bearing:** GSAP → ScrollTrigger → (Lenis) →
-   `core.js` → `gsap-init.js` → `motion.js` → page script. `colors.js` must
-   stay a blocking `<head>` script; it sets colour tokens before first paint.
-5. **Reveals belong to `window.Motion`.** Do not hand-roll a second animation
-   pass over the same elements — two systems writing the same `opacity` was a
-   real bug here. Pass an `owner` and call `Motion.kill(owner)` before
-   re-rendering.
-6. **Never leave content at `opacity: 0`.** If GSAP fails to load or reduced
-   motion is on, everything must still be visible. `motion.js` handles both —
-   go through it.
-7. **Most images are currently offline** (the Sirv account is deactivated; see
-   AGENTS.md). Broken images are expected right now and are *not* a bug you
-   introduced. Do not "fix" it by deleting portfolio data.
+1. **Pages are prerendered.** Anything that differs in the browser (query
+   string, date, storage) must wait until after hydration, or React reports a
+   mismatch.
+2. **Category slug = the key in `portfolio.images`.** A chip in
+   `src/lib/categories.ts` without a matching key renders an empty grid with no
+   error. `npm run check:data` catches it.
+3. **Never leave content at `opacity: 0`.** It must stay visible with reduced
+   motion or if animation fails; reveal through `useReveal`.
+4. **Most images are currently offline** (the Sirv account is deactivated; see
+   README.md). Do not "fix" it by deleting portfolio data.
+5. **`server/migrations/001_init.sql` runs on every start**, so every statement
+   must be idempotent. Changing an existing table needs a versioned migration.
 
 ## Conventions
 
-- Text from JSON goes in with `textContent`, never `innerHTML`.
-- Keep `console.error` / `console.warn` for real failures; no debug logging.
-- Redirects and headers go in `netlify.toml` only — not in `_redirects` or
-  `_headers`, which were deliberately removed.
-- Match surrounding style; keep diffs small and comment only where the reason
-  is not obvious from the code.
+- Do not migrate the CDN or image hosting unless that is the task.
+- Do not add dependencies for something a few lines of code can do.
+- Preserve existing URLs, canonical tags, SEO copy and design unless the task
+  is explicitly about changing them.
+- Redirects and headers for the Netlify deployment go in `netlify.toml` only.
+- Secrets are never prefixed `VITE_`.
+- Keep diffs small and comment only where the reason is not obvious.

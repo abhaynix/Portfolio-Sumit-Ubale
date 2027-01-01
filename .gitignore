@@ -56,3 +56,7 @@ node_modules
 dist
 .vite
 *.tsbuildinfo
+
+# Rust server
+server/target/
+server/data/
