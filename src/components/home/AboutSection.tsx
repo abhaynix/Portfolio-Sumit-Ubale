@@ -17,9 +17,9 @@ export function AboutSection() {
 
   // Image and copy arrive together but not identically — same values as
   // legacy/scripts/sections.js.
-  useReveal(sectionRef, '.about-heading', { y: 30, duration: 1, stagger: 0 })
-  useReveal(sectionRef, '.about-image-wrapper', { y: 46, duration: 1.2 })
-  useReveal(sectionRef, '.about-content', { y: 30, duration: 1 })
+  useReveal(sectionRef, '.about-heading')
+  useReveal(sectionRef, '.about-image-wrapper')
+  useReveal(sectionRef, '.about-content')
 
   // The wrapper clips, so the image can drift inside it on scroll.
   useGSAP(() => {

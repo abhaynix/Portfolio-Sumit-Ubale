@@ -158,7 +158,7 @@ export function ContactForm() {
           {errors.message && <span className="field-error" id="message-error">{errors.message}</span>}
         </div>
 
-        <button type="submit" className="form-submit" disabled={sending}>
+        <button type="submit" className="btn btn--solid form-submit" disabled={sending}>
           {sending ? 'Sending...' : 'Send Message'}
         </button>
       </form>

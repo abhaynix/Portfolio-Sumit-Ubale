@@ -1,15 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { useCallback, useState } from 'react'
 import { Footer } from './components/layout/Footer'
 import { MobileMenu } from './components/layout/MobileMenu'
 import { Nav } from './components/layout/Nav'
 import { PageLoader } from './components/layout/PageLoader'
+import { RouteFade } from './components/layout/RouteFade'
 import { ScrollToHash } from './components/layout/ScrollToHash'
 import { SmoothScroll } from './components/layout/SmoothScroll'
 
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/buttons.css'
 import './styles/layout.css'
 import './styles/components.css'
 import './styles/animations.css'
@@ -36,6 +37,7 @@ const queryClient = new QueryClient({
  */
 export function Layout() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -46,10 +48,10 @@ export function Layout() {
         <a href="#main" className="skip-to-main">Skip to main content</a>
 
         <Nav menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} />
-        <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+        <MobileMenu open={menuOpen} onClose={closeMenu} />
 
         <main id="main">
-          <Outlet />
+          <RouteFade />
         </main>
 
         <Footer />

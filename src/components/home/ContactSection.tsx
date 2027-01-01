@@ -6,8 +6,8 @@ import { ContactForm } from '../contact/ContactForm'
 export function ContactSection() {
   const sectionRef = useRef<HTMLElement>(null)
 
-  useReveal(sectionRef, '.contact-title', { y: 30, duration: 1, stagger: 0 })
-  useReveal(sectionRef, '.contact-subtitle, .contact-form, .contact-social', { y: 26, stagger: 0.08 })
+  useReveal(sectionRef, '.contact-title')
+  useReveal(sectionRef, '.contact-subtitle, .contact-form, .contact-social')
 
   return (
     <section className="contact section" id="contact" ref={sectionRef}>

@@ -37,7 +37,7 @@ export function UploadZone({ onFiles, uploads, busy }: {
       >
         <p className="upload-hint">Drop files here</p>
         <button
-          className="admin-button"
+          className="btn btn--solid"
           type="button"
           disabled={busy}
           onClick={() => inputRef.current?.click()}
@@ -70,7 +70,7 @@ export function UploadZone({ onFiles, uploads, busy }: {
                 : (
                     <>
                       <span className="upload-bar" aria-hidden="true">
-                        <span className="upload-bar-fill" style={{ width: `${Math.round(upload.fraction * 100)}%` }} />
+                        <span className="upload-bar-fill" style={{ transform: `scaleX(${upload.fraction})` }} />
                       </span>
                       <span className="upload-status">{Math.round(upload.fraction * 100)}%</span>
                     </>

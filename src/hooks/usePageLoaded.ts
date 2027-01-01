@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /** Delay between `load` firing and the preloader clearing, as in loader.js. */
-const REVEAL_DELAY = 500
+const REVEAL_DELAY = 150
 /** Safety net: never leave the overlay up, even if `load` never fires. */
 const SAFETY_TIMEOUT = 5000
 

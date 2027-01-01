@@ -115,7 +115,7 @@ export function AdminPanel({ initialFiles, onSignedOut }: {
     <div className="admin-panel">
       <header className="admin-header">
         <h1 className="admin-title">Admin</h1>
-        <button className="admin-button is-quiet" type="button" onClick={() => void refresh()}>
+        <button className="btn btn--quiet btn--sm" type="button" onClick={() => void refresh()}>
           Refresh
         </button>
       </header>
@@ -128,7 +128,7 @@ export function AdminPanel({ initialFiles, onSignedOut }: {
       <MediaGrid title="Videos" files={videos} onDelete={onDelete} />
 
       <footer className="admin-footer">
-        <button className="admin-button is-quiet" type="button" onClick={() => void onLogout()}>
+        <button className="btn btn--quiet btn--sm" type="button" onClick={() => void onLogout()}>
           Logout
         </button>
       </footer>

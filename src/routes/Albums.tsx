@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { PageHeader } from '../components/layout/PageHeader'
 import { ALBUMS_WHATSAPP_MESSAGE, WhatsAppCTA } from '../components/whatsapp/WhatsAppCTA'
 import { usePortfolioData } from '../hooks/usePortfolioData'
 import { useReveal } from '../hooks/useReveal'
@@ -30,12 +31,13 @@ export function Albums() {
         const cover = stills[Math.floor(seed * stills.length)]
         return {
           ...category,
-          cover: cover ? withSirvProfile(cover.src) : '/assets/images/cover/default.jpg',
+          // A category with only films has no still: the card stays dark.
+          cover: cover ? withSirvProfile(cover.src) : null,
         }
       })
   }, [data, seed])
 
-  useReveal(gridRef, '.album-card', { y: 40, stagger: 0.08 }, [albums.length])
+  useReveal(gridRef, '.album-card', {}, [albums.length])
 
   return (
     <>
@@ -49,14 +51,12 @@ export function Albums() {
         twitterDescription="Premium wedding album collections. Shrigonda, Maharashtra."
       />
 
-      <section className="albums-page section">
+      <section className="albums-page">
         <div className="container">
-          <div className="section-header" style={{ textAlign: 'center' }}>
-            <h1 className="heading-xl">Our Albums</h1>
-            <p className="body-lg" style={{ maxWidth: '600px', margin: '0 auto' }}>
-              Explore our categorized collections of moments captured in time.
-            </p>
-          </div>
+          <PageHeader
+            title="Our Albums"
+            subtitle="Explore our categorized collections of moments captured in time."
+          />
 
           <div className="albums-grid" id="albums-grid" ref={gridRef}>
             {albums.map(album => (
@@ -66,7 +66,16 @@ export function Albums() {
                 to={`/gallery?category=${album.slug}`}
                 aria-label={`${album.name} gallery`}
               >
-                <img src={album.cover} alt={album.name} className="album-image" loading="lazy" />
+                {album.cover && (
+                  <img
+                    src={album.cover}
+                    alt=""
+                    className="album-image"
+                    loading="lazy"
+                    // A dead image link leaves the dark card, not a broken glyph.
+                    onError={(e) => { e.currentTarget.hidden = true }}
+                  />
+                )}
                 <div className="album-content">
                   <h2 className="album-title">{album.name}</h2>
                   <span className="album-learn-more">Learn More</span>

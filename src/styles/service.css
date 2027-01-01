@@ -15,9 +15,7 @@
   overflow: hidden;
   background-color: var(--bg-dim);
   border: 1px solid var(--border-color);
-  box-shadow: var(--shadow-xl);
-  opacity: 0;
-  transition: opacity 1s ease-in-out;
+  border-radius: var(--radius-2xl);
 }
 
 .featured-image-frame img {
@@ -26,61 +24,11 @@
   object-fit: cover;
 }
 
-.featured-image-frame.loaded {
-  opacity: 1;
-}
-
-.service-hero {
-  padding-top: var(--space-32);
-  padding-bottom: var(--space-20);
-  text-align: center;
-}
-
-.service-title {
-  margin-bottom: var(--space-6);
-  color: var(--text-primary);
-}
-
-.service-hero-desc {
-  font-family: var(--font-sans);
-  font-size: var(--text-lg);
-  color: var(--text-secondary);
-  max-width: 600px;
-  margin: 0 auto;
-}
-
-/* Service Gallery */
-.service-gallery {
+.featured-image-fallback {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-  gap: var(--space-8);
-}
-
-/* Centered Cinematic Layout - Shared via components.css */
-
-.service-media-item {
-  position: relative;
-  overflow: hidden;
-  background-color: var(--bg-surface);
-  aspect-ratio: 3 / 4;
-}
-
-.service-media-item.landscape {
-  aspect-ratio: 16 / 9;
-  grid-column: span 2;
-}
-
-.service-media-item img,
-.service-media-item video {
-  width: 100%;
+  place-items: center;
   height: 100%;
-  object-fit: cover;
-  transition: transform var(--transition-slow);
-}
-
-.service-media-item:hover img,
-.service-media-item:hover video {
-  transform: scale(1.02);
+  font-size: var(--text-sm);
 }
 
 /* Service Content */
@@ -135,6 +83,7 @@
   background-color: var(--bg-surface);
   padding: var(--space-20);
   border: 1px solid var(--border-color);
+  border-radius: var(--radius-2xl);
 }
 
 .cta-box h2 {
@@ -145,29 +94,13 @@
   margin-bottom: var(--space-10);
 }
 
-.btn-cta {
-  display: inline-block;
-  padding: var(--space-4) var(--space-12);
-  background-color: var(--text-primary);
-  color: var(--text-inverse);
-  text-transform: uppercase;
-  font-weight: 500;
-  letter-spacing: var(--tracking-wide);
-  transition: all var(--transition-base);
-}
-
-.btn-cta:hover {
-  background-color: var(--accent);
-  transform: translateY(-2px);
-}
-
 /* Responsive */
 @media (max-width: 768px) {
-  .service-gallery {
-    grid-template-columns: 1fr;
+  .service-cta {
+    padding: var(--space-16) 0;
   }
-  
-  .service-media-item.landscape {
-    grid-column: span 1;
+
+  .cta-box {
+    padding: var(--space-10) var(--space-6);
   }
 }

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { GalleryGrid } from '../components/gallery/GalleryGrid'
 import { Lightbox } from '../components/gallery/Lightbox'
+import { EnquireCta } from '../components/layout/EnquireCta'
+import { PageHeader } from '../components/layout/PageHeader'
 import { WhatsAppCTA } from '../components/whatsapp/WhatsAppCTA'
 import { useLightbox } from '../hooks/useLightbox'
 import { getService, getServices } from '../hooks/useServicesData'
@@ -52,18 +54,20 @@ export function ServicePage() {
   // the prerendered HTML and the first client render agree.
   const stills = useMemo(() => items.filter(item => item.type !== 'video'), [items])
   const [featured, setFeatured] = useState(0)
+  const [failed, setFailed] = useState<string | null>(null)
   useEffect(() => {
     if (stills.length > 1) setFeatured(Math.floor(Math.random() * stills.length))
   }, [stills.length])
 
-  useReveal(sectionRef, '.stagger-reveal', { y: 30, duration: 1, stagger: 0.1 })
+  useReveal(sectionRef, '.stagger-reveal', { stagger: 0.06 })
 
   if (!service) {
     return (
-      <div className="container" style={{ padding: '100px', textAlign: 'center' }}>
-        <h1>Service Not Found</h1>
-        <Link to="/">Back to Home</Link>
-      </div>
+      <section className="not-found">
+        <PageHeader title="Service Not Found">
+          <Link to="/" className="btn btn--solid">Back to Home</Link>
+        </PageHeader>
+      </section>
     )
   }
 
@@ -95,18 +99,25 @@ export function ServicePage() {
         jsonLd={[SERVICE_PROFESSIONAL_SERVICE]}
       />
 
-      <section className="service-hero" id="hero">
-        <div className="container">
-          <h1 className="service-title stagger-reveal" id="service-title">{service.title}</h1>
-          <p className="service-hero-desc stagger-reveal" id="service-hero-desc">{service.heroDescription}</p>
-        </div>
+      <section id="hero">
+        <PageHeader title={service.title} titleId="service-title" subtitle={service.heroDescription} />
       </section>
 
       {cover && (
         <section className="section service-featured-section">
           <div className="container">
-            <div id="random-image-container" className="featured-image-frame stagger-reveal loaded">
-              <img src={cover.src} alt={`Featured ${service.title}`} />
+            <div id="random-image-container" className="featured-image-frame stagger-reveal">
+              {failed === cover.src
+                ? <p className="featured-image-fallback">Image unavailable</p>
+                : (
+                    <img
+                      src={cover.src}
+                      alt={`Featured ${service.title}`}
+                      // It may have failed before hydration attached onError.
+                      ref={(img) => { if (img?.complete && !img.naturalWidth) setFailed(cover.src) }}
+                      onError={() => setFailed(cover.src)}
+                    />
+                  )}
             </div>
           </div>
         </section>
@@ -114,7 +125,7 @@ export function ServicePage() {
 
       <section className="section">
         <div className="container">
-          <div className="service-gallery" id="service-gallery">
+          <div id="service-gallery">
             <GalleryGrid
               items={items}
               category={service.slug}
@@ -143,15 +154,7 @@ export function ServicePage() {
         </div>
       </section>
 
-      <section className="section service-cta">
-        <div className="container">
-          <div className="cta-box">
-            <h2 className="heading-lg">Ready to capture your story?</h2>
-            <p className="body-lg">Let's create something timeless together.</p>
-            <Link to="/#contact" className="btn-cta">Enquire Now</Link>
-          </div>
-        </div>
-      </section>
+      <EnquireCta />
 
       <Lightbox controller={lightbox} />
       <WhatsAppCTA />

@@ -30,7 +30,9 @@ export function LandingFaq({ items }: { items: FaqEntry[] }) {
             >
               {item.question}
             </button>
-            <div className="lp-faq-answer" id={answerId}>{item.answer}</div>
+            <div className="lp-faq-answer" id={answerId}>
+              <div><p>{item.answer}</p></div>
+            </div>
           </div>
         )
       })}

@@ -51,17 +51,17 @@ export function MediaCard({ file, onDelete }: {
       {confirming
         ? (
             <div className="media-confirm">
-              <button className="admin-button is-danger" type="button" disabled={deleting} onClick={remove}>
+              <button className="btn btn--danger btn--sm" type="button" disabled={deleting} onClick={remove}>
                 {deleting ? 'Deleting…' : 'Confirm'}
               </button>
-              <button className="admin-button is-quiet" type="button" disabled={deleting} onClick={() => setConfirming(false)}>
+              <button className="btn btn--quiet btn--sm" type="button" disabled={deleting} onClick={() => setConfirming(false)}>
                 Cancel
               </button>
             </div>
           )
         : (
             <button
-              className="admin-button is-quiet"
+              className="btn btn--quiet btn--sm"
               type="button"
               onClick={() => setConfirming(true)}
             >

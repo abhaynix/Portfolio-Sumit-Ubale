@@ -17,12 +17,8 @@ export function GalleryGrid({ items, category, onOpen, centered = false }: {
 }) {
   const gridRef = useRef<HTMLDivElement>(null)
 
-  useReveal(
-    gridRef,
-    '.gallery-item',
-    { y: 36, duration: 0.75, stagger: 0.045 },
-    [items],
-  )
+  useReveal(gridRef, '.gallery-item', {},
+    [items])
 
   if (!items.length) {
     const label = category && category !== 'all' ? formatCategoryName(category) : null

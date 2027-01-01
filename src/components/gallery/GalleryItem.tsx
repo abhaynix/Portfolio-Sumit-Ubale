@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { formatCategoryName } from '../../lib/site'
 import type { LightboxItem } from '../../types/portfolio'
 import { VideoItem } from './VideoItem'
@@ -25,6 +25,12 @@ export function GalleryItem({ item, index, onOpen }: {
   ].filter(Boolean).join(' ')
 
   const open = () => onOpen(index)
+
+  // A prerendered image can finish, or fail, before React attaches its
+  // handlers: read the outcome off the element.
+  const settled = useCallback((img: HTMLImageElement | null) => {
+    if (img?.complete) setState(img.naturalWidth ? 'loaded' : 'error')
+  }, [])
 
   return (
     <article
@@ -56,6 +62,7 @@ export function GalleryItem({ item, index, onOpen }: {
           )
         : (
             <img
+              ref={settled}
               className="gallery-media"
               src={item.src}
               alt={item.alt || item.title || 'Portfolio image'}

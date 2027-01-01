@@ -5,6 +5,8 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // The year the HTML was prerendered, so hydration can match it.
+  define: { __BUILD_YEAR__: new Date().getFullYear() },
   plugins: [react()],
   ssgOptions: {
     // /gallery -> dist/gallery/index.html, so Netlify serves the extensionless
