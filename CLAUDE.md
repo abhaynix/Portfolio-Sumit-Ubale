@@ -34,8 +34,9 @@ cd server && cargo test   # after `npm run build` to also try `cargo run`
    motion or if animation fails; reveal through `useReveal`.
 4. **Most images are currently offline** (the Sirv account is deactivated; see
    README.md). Do not "fix" it by deleting portfolio data.
-5. **`server/migrations/001_init.sql` runs on every start**, so every statement
-   must be idempotent. Changing an existing table needs a versioned migration.
+5. **`server/migrations/*.sql` run on every start**, so every statement must be
+   idempotent. Changing an existing table needs a versioned migration. A new
+   file must also be added to `MIGRATIONS` in `server/src/db.rs`.
 
 ## Conventions
 

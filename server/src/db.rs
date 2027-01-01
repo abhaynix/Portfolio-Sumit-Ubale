@@ -11,7 +11,10 @@ const PRAGMAS: &str = "
     PRAGMA foreign_keys=ON;
 ";
 
-const MIGRATIONS: &str = include_str!("../migrations/001_init.sql");
+const MIGRATIONS: &str = concat!(
+    include_str!("../migrations/001_init.sql"),
+    include_str!("../migrations/002_uploads.sql"),
+);
 
 /// Opens the database at `path`, creating it and its directory if needed.
 pub fn open(path: &Path) -> Result<Connection, Box<dyn Error>> {
@@ -53,7 +56,10 @@ mod tests {
         init(&conn).unwrap();
         init(&conn).unwrap();
 
-        assert_eq!(names(&conn, "table"), ["albums", "jobs", "media"]);
+        assert_eq!(
+            names(&conn, "table"),
+            ["albums", "jobs", "media", "uploads"]
+        );
         assert_eq!(
             names(&conn, "index"),
             ["idx_media_album_order", "idx_media_drive_id"]

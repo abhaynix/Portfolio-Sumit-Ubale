@@ -1,6 +1,8 @@
 //! Serves the prerendered site and the API that will replace Netlify Functions.
 
+mod b2;
 mod db;
+mod routes;
 
 use std::{
     env,
@@ -27,8 +29,18 @@ use tower_http::{
 };
 use tracing_subscriber::EnvFilter;
 
+use crate::{b2::B2, routes::admin_media::DEFAULT_SOFT_LIMIT_BYTES};
+
 /// One connection behind a lock: plenty for a single-admin portfolio.
 type Db = Arc<Mutex<Connection>>;
+
+#[derive(Clone)]
+struct AppState {
+    db: Db,
+    /// `None` until B2 is configured; routes that need it answer 503.
+    b2: Option<Arc<B2>>,
+    soft_limit_bytes: u64,
+}
 
 #[derive(Serialize)]
 struct Health {
@@ -36,7 +48,7 @@ struct Health {
     db: &'static str,
 }
 
-async fn health(State(db): State<Db>) -> (StatusCode, Json<Health>) {
+async fn health(State(AppState { db, .. }): State<AppState>) -> (StatusCode, Json<Health>) {
     // SQLite calls block, so they run off the async workers.
     let connected = tokio::task::spawn_blocking(move || {
         db.lock()
@@ -82,7 +94,7 @@ async fn revalidate_html(request: Request, next: Next) -> Response {
     response
 }
 
-fn app(db: Db, static_dir: &Path) -> Router {
+fn app(state: AppState, static_dir: &Path) -> Router {
     let assets = Router::new()
         .fallback_service(ServeDir::new(static_dir.join("assets")))
         .layer(middleware::from_fn(cache_assets));
@@ -93,6 +105,7 @@ fn app(db: Db, static_dir: &Path) -> Router {
 
     let router = Router::new()
         .route("/api/health", get(health))
+        .nest("/api/admin", routes::admin_media::router())
         // Unknown API paths are errors, not pages.
         .route("/api/{*path}", any(|| async { StatusCode::NOT_FOUND }))
         .nest_service("/assets", assets);
@@ -108,7 +121,7 @@ fn app(db: Db, static_dir: &Path) -> Router {
         .layer(middleware::from_fn(revalidate_html))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http())
-        .with_state(db)
+        .with_state(state)
 }
 
 /// Resolves on Ctrl+C (SIGINT) or, on Unix, SIGTERM.
@@ -170,11 +183,22 @@ async fn main() -> Result<(), Box<dyn Error>> {
         );
     }
 
-    let db = Arc::new(Mutex::new(db::open(&db_path)?));
+    let b2 = B2::from_env()?.map(Arc::new);
+    if b2.is_some() {
+        tracing::warn!("/api/admin has NO authentication yet: do not expose it");
+    } else {
+        tracing::warn!("B2 is not configured: uploads and deletes are disabled");
+    }
+    let state = AppState {
+        db: Arc::new(Mutex::new(db::open(&db_path)?)),
+        b2,
+        soft_limit_bytes: setting("B2_SOFT_LIMIT_BYTES", &DEFAULT_SOFT_LIMIT_BYTES.to_string())
+            .parse()?,
+    };
     let listener = tokio::net::TcpListener::bind(SocketAddr::new(host, port)).await?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
-    axum::serve(listener, app(db, &static_dir))
+    axum::serve(listener, app(state, &static_dir))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
@@ -206,7 +230,12 @@ mod tests {
         async fn get(&self, uri: &str) -> (StatusCode, Option<String>, String) {
             let conn = Connection::open_in_memory().unwrap();
             db::init(&conn).unwrap();
-            let response = app(Arc::new(Mutex::new(conn)), &self.0)
+            let state = AppState {
+                db: Arc::new(Mutex::new(conn)),
+                b2: None,
+                soft_limit_bytes: DEFAULT_SOFT_LIMIT_BYTES,
+            };
+            let response = app(state, &self.0)
                 .oneshot(Request::get(uri).body(Body::empty()).unwrap())
                 .await
                 .unwrap();
