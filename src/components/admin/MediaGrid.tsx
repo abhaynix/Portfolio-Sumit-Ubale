@@ -1,10 +1,10 @@
-import type { B2File } from '../../lib/b2'
+import type { Media } from '../../lib/api'
 import { MediaCard } from './MediaCard'
 
 export function MediaGrid({ title, files, onDelete }: {
   title: string
-  files: B2File[]
-  onDelete: (file: B2File) => Promise<void>
+  files: Media[]
+  onDelete: (file: Media) => Promise<void>
 }) {
   return (
     <section className="media-section">
@@ -19,7 +19,7 @@ export function MediaGrid({ title, files, onDelete }: {
         : (
             <ul className="media-grid">
               {files.map(file => (
-                <MediaCard key={file.fileId} file={file} onDelete={onDelete} />
+                <MediaCard key={file.id} file={file} onDelete={onDelete} />
               ))}
             </ul>
           )}

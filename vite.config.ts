@@ -8,6 +8,8 @@ export default defineConfig({
   // The year the HTML was prerendered, so hydration can match it.
   define: { __BUILD_YEAR__: new Date().getFullYear() },
   plugins: [react()],
+  // The admin panel calls the Rust server (`cd server && cargo run`).
+  server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
   ssgOptions: {
     // /gallery -> dist/gallery/index.html, so Netlify serves the extensionless
     // URLs the redirects point at without any rewrite rules.

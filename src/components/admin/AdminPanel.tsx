@@ -1,17 +1,33 @@
-import { useCallback, useMemo, useState } from 'react'
-import type { B2File } from '../../lib/b2'
-import { deleteMedia, isAcceptedFile, listMedia, logout, SessionError, uploadMedia } from '../../lib/b2'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { Album, Media, NewAlbum, StorageUse, UploadResult } from '../../lib/api'
+import {
+  createAlbum,
+  deleteMedia,
+  getStorage,
+  listAlbums,
+  listMedia,
+  logout,
+  rejectionReason,
+  SessionError,
+  uploadBatch,
+} from '../../lib/api'
+import { AlbumPicker } from './AlbumPicker'
 import { MediaGrid } from './MediaGrid'
+import { StorageMeter } from './StorageMeter'
 import type { UploadProgress } from './UploadZone'
 import { UploadZone } from './UploadZone'
 
-export function AdminPanel({ initialFiles, onSignedOut }: {
-  /** Fetched by the route's session probe, so the panel needs no mount fetch. */
-  initialFiles: B2File[]
+export function AdminPanel({ initialFiles, initialError, onSignedOut }: {
+  /** Fetched by the route's session probe. */
+  initialFiles: Media[]
+  initialError: string | null
   onSignedOut: () => void
 }) {
-  const [files, setFiles] = useState<B2File[]>(initialFiles)
-  const [error, setError] = useState<string | null>(null)
+  const [files, setFiles] = useState<Media[]>(initialFiles)
+  const [albums, setAlbums] = useState<Album[]>([])
+  const [albumId, setAlbumId] = useState('')
+  const [storage, setStorage] = useState<StorageUse | null>(null)
+  const [error, setError] = useState<string | null>(initialError)
   const [uploads, setUploads] = useState<UploadProgress[]>([])
   const [uploading, setUploading] = useState(false)
 
@@ -24,72 +40,73 @@ export function AdminPanel({ initialFiles, onSignedOut }: {
     setError(cause instanceof Error ? cause.message : 'Something went wrong')
   }, [onSignedOut])
 
-  const refresh = useCallback(async () => {
+  const load = useCallback(async () => {
+    // Settled one by one: a storage outage must not hide the albums.
+    await Promise.all([
+      listMedia().then(setFiles).catch(handle),
+      listAlbums().then(setAlbums).catch(handle),
+      getStorage().then(setStorage).catch(handle),
+    ])
+  }, [handle])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const onCreate = async (album: NewAlbum) => {
     try {
-      setFiles(await listMedia())
+      const created = await createAlbum(album)
+      setAlbums(current => [created, ...current])
+      setAlbumId(created.id)
       setError(null)
+      return true
+    }
+    catch (cause) {
+      handle(cause)
+      return false
+    }
+  }
+
+  const onFiles = async (chosen: File[]) => {
+    const album = albums.find(entry => entry.id === albumId)
+    if (!album) return
+    setError(null)
+
+    const rows = chosen.map((file): UploadProgress => {
+      const reason = rejectionReason(file)
+      return { name: file.name, fraction: 0, ...(reason ? { error: reason } : {}) }
+    })
+    setUploads(rows)
+
+    // Row numbers of the files being sent.
+    const accepted = rows.flatMap((row, index) => (row.error ? [] : [index]))
+    const update = (index: number, change: Partial<UploadProgress>) => {
+      setUploads(current => current.map((row, i) => (i === accepted[index] ? { ...row, ...change } : row)))
+    }
+
+    setUploading(true)
+    try {
+      await uploadBatch(album, accepted.map(index => chosen[index]!), {
+        progress: (index, fraction) => update(index, { fraction }),
+        done: (index, result: UploadResult) => update(index, { result }),
+        failed: (index, message) => update(index, { error: message }),
+      })
+      await load()
     }
     catch (cause) {
       handle(cause)
     }
-  }, [handle])
-
-  const onFiles = async (chosen: File[]) => {
-    setError(null)
-
-    const rejected = chosen.filter(file => !isAcceptedFile(file))
-    const accepted = chosen.filter(isAcceptedFile)
-
-    setUploads([
-      ...accepted.map(file => ({ name: file.name, fraction: 0 })),
-      ...rejected.map(file => ({ name: file.name, fraction: 0, error: 'Unsupported file type' })),
-    ])
-
-    if (accepted.length === 0) return
-
-    setUploading(true)
-    let sessionLost = false
-
-    // Sequential: a photographer dropping twenty frames at once should not
-    // open twenty concurrent uploads to B2.
-    for (const file of accepted) {
-      try {
-        await uploadMedia(file, (fraction) => {
-          setUploads(current => current.map(entry =>
-            entry.name === file.name ? { ...entry, fraction } : entry,
-          ))
-        })
-      }
-      catch (cause) {
-        if (cause instanceof SessionError) {
-          sessionLost = true
-          break
-        }
-        setUploads(current => current.map(entry =>
-          entry.name === file.name
-            ? { ...entry, error: cause instanceof Error ? cause.message : 'Upload failed' }
-            : entry,
-        ))
-      }
+    finally {
+      setUploading(false)
     }
-
-    setUploading(false)
-
-    if (sessionLost) {
-      onSignedOut()
-      return
-    }
-
-    await refresh()
-    // Leave failures on screen; clear the rows that succeeded.
-    setUploads(current => current.filter(entry => entry.error))
   }
 
-  const onDelete = async (file: B2File) => {
+  const onDelete = async (file: Media) => {
     try {
       await deleteMedia(file)
-      setFiles(current => current.filter(entry => entry.fileId !== file.fileId))
+      setFiles(current => current.filter(entry => entry.id !== file.id))
       setError(null)
+      void getStorage().then(setStorage).catch(handle)
     }
     catch (cause) {
       handle(cause)
@@ -115,14 +132,36 @@ export function AdminPanel({ initialFiles, onSignedOut }: {
     <div className="admin-panel">
       <header className="admin-header">
         <h1 className="admin-title">Admin</h1>
-        <button className="btn btn--quiet btn--sm" type="button" onClick={() => void refresh()}>
+        <button
+          className="btn btn--quiet btn--sm"
+          type="button"
+          onClick={() => {
+            setError(null)
+            void load()
+          }}
+        >
           Refresh
         </button>
       </header>
 
       {error && <p className="admin-error" role="alert">{error}</p>}
 
-      <UploadZone onFiles={files_ => void onFiles(files_)} uploads={uploads} busy={uploading} />
+      {storage && <StorageMeter storage={storage} />}
+
+      <AlbumPicker
+        albums={albums}
+        selected={albumId}
+        disabled={uploading}
+        onSelect={setAlbumId}
+        onCreate={onCreate}
+      />
+
+      <UploadZone
+        onFiles={chosen => void onFiles(chosen)}
+        uploads={uploads}
+        busy={uploading}
+        ready={albumId !== ''}
+      />
 
       <MediaGrid title="Images" files={images} onDelete={onDelete} />
       <MediaGrid title="Videos" files={videos} onDelete={onDelete} />

@@ -180,6 +180,14 @@ impl B2 {
         Ok(action.sign(Duration::from_secs(expires_secs)).into())
     }
 
+    /// A temporary download URL; the bucket is private.
+    pub fn presign_get(&self, key: &str, expires_secs: u64) -> String {
+        self.bucket
+            .get_object(Some(&self.credentials), key)
+            .sign(Duration::from_secs(expires_secs))
+            .into()
+    }
+
     /// The stored size of an object, or `None` if it is not there.
     pub async fn object_size(&self, key: &str) -> Result<Option<u64>, B2Error> {
         if !is_valid_key(key) {

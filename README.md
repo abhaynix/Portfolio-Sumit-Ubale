@@ -98,6 +98,7 @@ Creating or deleting an album, committing media and deleting media purge
 | `DELETE /api/admin/albums/:id` | delete the album, its media and their objects |
 | `POST /api/admin/media/presign` | `albumId`, `kind` (`image` or `video`), `thumbBytes`, `displayBytes`, `aspectRatio`, `alt` -> two upload URLs |
 | `POST /api/admin/media/commit` | `albumId`, `thumbKey`, `displayKey` -> records the uploaded media |
+| `GET /api/admin/media` | list, with preview URLs that last an hour |
 | `DELETE /api/admin/media/:id` | delete both objects and the record |
 | `GET /api/admin/storage` | bytes used against the soft limit and the 10 GB free tier |
 
@@ -119,10 +120,10 @@ The application key needs to read, write and delete files in the bucket.
   storage.
 - **CORS:** browser uploads need an S3 rule allowing `s3_put` from your origin
   with the `content-type` and `cache-control` headers. A bucket's rules are
-  replaced as a whole, so keep the admin panel's rule (below) alongside it.
+  replaced as a whole, so keep any other rules you need in the same list.
 
-**Not ready to replace Netlify yet.** The admin panel still uses the functions,
-and the server has none of the redirects or security headers in `netlify.toml`.
+**Not ready to replace Netlify yet.** The server has none of the redirects or
+security headers in `netlify.toml`.
 
 ---
 
@@ -244,88 +245,41 @@ client source.
 
 ## Admin panel (Backblaze B2)
 
-`/admin` is a single-admin panel for the images and videos in one Backblaze B2
-bucket: list, preview, upload (drag & drop, multiple files, progress) and
-delete. It is `noindex, nofollow` and disallowed in `robots.txt`.
+`/admin` is a single-admin panel: pick or create an album, upload photos and
+short videos, preview and delete them, and watch storage use. It talks to the
+Rust server's `/api/admin` (see above) and is `noindex, nofollow`.
 
-### Architecture
+Photos are resized in the browser to a 400px and a 1600px WebP, which are
+uploaded straight to B2; originals are not stored. This needs a browser that can
+encode WebP (Chrome, Edge or Firefox). Videos are stored as they are, up to
+20 MB, with a poster frame taken in the browser.
 
-```
-React admin UI  ->  Netlify Functions  ->  Backblaze B2 API  ->  bucket
-```
+> **The panel needs the Rust server on the same origin.** A Netlify-only
+> deployment has no `/api/admin`, so `/admin` does not work there.
 
-B2 credentials exist only inside the functions. The browser never receives the
-key id, the application key, the bucket id, or an account authorization token.
+For local development run the server and Vite side by side; Vite proxies `/api`:
 
-| Endpoint | Purpose |
-| --- | --- |
-| `/.netlify/functions/admin-login` | password -> HttpOnly session cookie |
-| `/.netlify/functions/admin-logout` | clears the cookie |
-| `/.netlify/functions/b2-list` | files + short-lived signed preview URLs |
-| `/.netlify/functions/b2-upload` | issues a one-shot B2 upload target |
-| `/.netlify/functions/b2-delete` | deletes an object |
-
-Every endpoint except `admin-login`/`admin-logout` requires a valid session and
-answers `401` without one.
-
-### Environment variables
-
-Copy `.env.example` to `.env` for local work, and set the same keys in Netlify
-under **Site configuration -> Environment variables**:
-
-```env
-B2_KEY_ID=
-B2_APPLICATION_KEY=
-B2_BUCKET_ID=
-B2_BUCKET_NAME=
-ADMIN_PASSWORD=
+```bash
+cd server && cargo run     # with AUTH_MODE and the B2_* variables set
+npm run dev
 ```
 
-Never prefix these with `VITE_` — that would bundle them into the client. `.env`
-is gitignored; do not commit credentials.
-
-The session cookie is an expiry timestamp signed with HMAC-SHA256, keyed off
-`ADMIN_PASSWORD`. Rotating the password signs everyone out, which is the point.
-
-### Bucket setup
-
-Keep the bucket **private**. Previews use B2 download authorizations that
-expire after an hour, so nothing is publicly readable.
-
-The browser POSTs files directly to B2 — a Netlify Function request body is
-capped near 6 MB, so videos cannot be proxied through one. That requires a CORS
-rule on the bucket. Via the B2 CLI:
+The bucket stays private and needs a CORS rule for the upload:
 
 ```bash
 b2 bucket update <bucket-name> allPrivate --cors-rules '[{
   "corsRuleName": "adminUpload",
   "allowedOrigins": ["https://supf.in"],
-  "allowedOperations": ["b2_upload_file"],
-  "allowedHeaders": ["*"],
-  "exposeHeaders": ["x-bz-file-id"],
+  "allowedOperations": ["s3_put"],
+  "allowedHeaders": ["content-type", "cache-control"],
   "maxAgeSeconds": 3600
 }]'
 ```
 
-Add your Netlify preview/localhost origin to `allowedOrigins` while testing.
-Without this rule, listing, previewing and deleting still work — only uploading
-fails, with a CORS error in the console.
+Add your localhost origin to `allowedOrigins` while testing.
 
-### Local development
-
-```bash
-netlify dev        # serves the site AND the functions with .env loaded
-```
-
-Plain `npm run dev` does not run the functions, so `/admin` will report a
-network error against `/.netlify/functions/*`.
-
-### Accepted files
-
-`.jpg .jpeg .png .webp .gif .mp4 .webm .mov`, up to 500 MB. The server decides
-the object key and content type from its own extension allowlist — the MIME
-type the browser reports is ignored. Uploads land under `images/` or `videos/`
-with a sanitised filename plus a short random suffix.
+The old functions in `netlify/functions/` are still in the repository but the
+panel no longer calls them.
 
 ---
 
