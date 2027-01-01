@@ -5,37 +5,69 @@ candid photography in Shrigonda, Ahilyanagar and across Maharashtra.
 
 **Live:** https://supf.in
 
-A static site: plain HTML, CSS and vanilla JavaScript, with GSAP + ScrollTrigger
-for motion and Lenis for smooth scrolling. No framework, no bundler, no build
-step.
+A React 19 single-page app built with Vite 8 and prerendered to static HTML by
+vite-react-ssg, with GSAP + ScrollTrigger for motion and Lenis for smooth
+scrolling. A small Rust server in `server/` is being built to replace the
+Netlify Functions.
 
 ---
 
 ## Quick start
 
-Nothing to install. Serve the folder over HTTP:
+Needs Node.js (22 is known to work).
 
 ```bash
 git clone <repo-url>
 cd Portfolio-Sumit-Ubale
-python3 -m http.server 8000
+npm install
+npm run dev
 ```
 
-Open http://127.0.0.1:8000/.
+| Command | Does |
+| --- | --- |
+| `npm run dev` | Vite dev server |
+| `npm run build` | typecheck, then prerender every route into `dist/` |
+| `npm run preview` | preview the built site |
+| `npm run lint` | oxlint |
+| `npm run check:data` | verify filter chips and portfolio data agree |
 
-Opening the files directly with `file://` will not work — the pages fetch JSON
-from absolute paths and one script is an ES module, both of which require a
-real server.
+---
 
-### Checks
+## Rust server
+
+Needs current stable Rust and a C compiler (SQLite is compiled in).
 
 ```bash
-node tests/check-portfolio-data.mjs
+npm run build              # at the repository root
+cd server
+cargo run --release        # http://127.0.0.1:8080
+cargo test
 ```
 
-Verifies that every category filter chip maps to real, non-empty data, that
-every item has a valid `src`/`alt`/`type`, and reports which media hosts the
-portfolio is currently pointing at. No dependencies.
+It currently does two things:
+
+- `GET /api/health` returns `{"status":"ok","db":"connected"}`, or `503` if
+  SQLite cannot be queried.
+- Serves `dist/`. Files under `/assets/` that exist are cached as immutable and
+  HTML is revalidated. Unknown routes get `404.html` with a 404 status if the
+  build has one, and otherwise `index.html`.
+
+On startup it opens the SQLite database (WAL mode) and creates the `albums`,
+`media` and `jobs` tables if they are missing. Nothing reads or writes them
+yet. It runs two worker threads and shuts down cleanly on SIGINT or SIGTERM.
+
+Settings come from the environment or a `.env` file (see `.env.example`):
+
+| Variable | Default |
+| --- | --- |
+| `PORT` | `8080` |
+| `HOST` | `127.0.0.1` |
+| `DB_PATH` | `./data/portfolio.db` |
+| `STATIC_DIR` | `../dist` |
+| `RUST_LOG` | `info,tower_http=info` |
+
+**Not ready to replace Netlify yet.** It has no admin or B2 endpoints, and none
+of the redirects or security headers in `netlify.toml`.
 
 ---
 
@@ -57,7 +89,7 @@ Fixing it needs one of:
 
 1. reactivating the Sirv account, or
 2. re-uploading the originals (Cloudinary already hosts part of the library)
-   and updating the `src` values in `data/portfolio.json`.
+   and updating the `src` values in `public/data/portfolio.json`.
 
 The original image files are not stored in this repository.
 
@@ -66,31 +98,30 @@ The original image files are not stored in this repository.
 ## Project structure
 
 ```
-index.html              Home: hero, portfolio preview, about, contact
-pages/
-  portfolio.html        Full gallery with category filter chips
-  gallery.html          One category at a time (?category=<slug>)
-  albums.html           Album index
-  service.html          Service detail (?s=<slug>)
-  …four SEO landing pages for wedding / pre-wedding / candid / films
-scripts/                Vanilla JS (see AGENTS.md for what each file does)
-styles/                 Plain CSS, loaded per page
-data/
-  portfolio.json        Gallery media, categories, about content
-  services.json         Service page content
-tests/                  Dependency-free node checks
-netlify.toml            Redirects + headers (single source of truth)
+src/
+  App.tsx               Route table (/admin sits outside the site Layout)
+  Layout.tsx            Shared navigation, footer and providers
+  routes/               One component per page
+  components/           admin, contact, gallery, home, landing, layout, whatsapp
+  hooks/                Data, lightbox, filtering and reveal hooks
+  lib/                  Site constants, categories, SEO, GSAP and B2 client
+  styles/               Plain CSS
+public/
+  data/portfolio.json   Gallery media and categories
+  data/services.json    Service page content
+netlify/functions/      Admin and B2 endpoints
+server/                 Rust server (axum + SQLite)
+tests/                  Node checks
+netlify.toml            Build, redirects and headers
 ```
 
 ---
 
 ## Editing content
 
-All content lives in JSON — no HTML editing required for routine updates.
-
 ### Adding photos
 
-Edit `data/portfolio.json` under `portfolio.images.<category>`:
+Edit `public/data/portfolio.json` under `portfolio.images.<category>`:
 
 ```jsonc
 {
@@ -103,63 +134,45 @@ Edit `data/portfolio.json` under `portfolio.images.<category>`:
 }
 ```
 
-Then run `node tests/check-portfolio-data.mjs`.
+Then run `npm run check:data`.
 
 **`alt` text matters** — it is real SEO copy on a photography site, so describe
 the photograph and the location rather than writing "image1".
 
 ### Adding a category
 
-Three things must line up, or the category renders an empty grid:
+These must line up, or the category renders an empty grid:
 
 1. a key under `portfolio.images` — the key **is** the category slug,
 2. an entry in `portfolio.categories` with the same `id`,
-3. a `<button class="filter-chip" data-category="<slug>">` in
-   `pages/portfolio.html`.
-
-The test enforces all three.
+3. the slug in the chip lists and labels in `src/lib/categories.ts`.
 
 ### Services
 
-Edit `data/services.json`; `pages/service.html?s=<slug>` renders it.
+Edit `public/data/services.json`. It is imported at build time and each service
+is prerendered at `/service/<slug>`, so rebuild after changing it.
 
 ---
 
 ## How it works
 
-- **Galleries** fetch `data/portfolio.json`, flatten every category into one
-  list (tagging each item with its category), then filter in memory. The
-  category is reflected in the URL (`?category=…`) so views are shareable.
-- **Lightbox** is shared (`Core.Lightbox`) and supports keyboard navigation and
-  touch swipe.
-- **Images** are lazy-loaded and fade in; videos use `preload="none"` and load
-  only when scrolled near.
-- **Motion** goes through one small system (`scripts/motion.js`): reveals use a
-  single IntersectionObserver driving GSAP tweens, and ScrollTrigger is kept
-  for genuinely scroll-linked effects. Every re-render kills its previous
-  observers so nothing stacks up.
-- **Accessibility:** with `prefers-reduced-motion: reduce`, all animation is
-  skipped and content renders immediately. Nothing requires an animation to
-  become visible.
-
-Dependencies are pinned:
-`gsap@3.15.0`, `ScrollTrigger@3.15.0`, `@studio-freight/lenis@1.0.29`.
+- **Galleries** fetch `/data/portfolio.json` once, then filter in memory.
+  `/gallery?category=<slug>` makes a view shareable.
+- **Lightbox** supports keyboard navigation and touch swipe.
+- **Motion** reveals go through `src/hooks/useReveal.ts`. With
+  `prefers-reduced-motion: reduce`, content renders without movement.
 
 ---
 
 ## Deployment
 
-Hosted on **Netlify**, publishing the repository root with no build command.
-Push to `main` deploys.
-
-`netlify.toml` holds all redirects and headers — https/non-www
-canonicalisation, friendly short URLs, security headers with a CSP, and cache
-policy. It is the only place these are configured.
+`netlify.toml` builds with `npm run build`, publishes `dist/` and holds the
+redirects and security headers. The Rust server is not deployed yet.
 
 ### Before deploying
 
-- [ ] `node tests/check-portfolio-data.mjs` passes
-- [ ] New pages added to `sitemap.xml`
+- [ ] `npm run build` and `npm run check:data` pass
+- [ ] New pages added to `public/sitemap.xml`
 - [ ] Canonical + `og:url` use `https://supf.in`
 - [ ] New images have meaningful `alt` text
 - [ ] Checked at mobile width and with reduced motion enabled
@@ -169,8 +182,8 @@ policy. It is the only place these are configured.
 ## Contact form
 
 Submissions go to [FormSubmit](https://formsubmit.co) via its AJAX endpoint.
-There is no backend. The destination address is visible in the client source —
-unavoidable for a static site, and not something to paper over.
+The browser posts to it directly, so the destination address is visible in the
+client source.
 
 ---
 
@@ -266,4 +279,4 @@ with a sanitised filename plus a short random suffix.
 **Sumit Ubale** — Photographer, Shrigonda / Ahilyanagar, Maharashtra
 [Instagram](https://www.instagram.com/sumit_ubale_photography/)
 
-For architecture details and conventions, see [AGENTS.md](AGENTS.md).
+For conventions, see [CLAUDE.md](CLAUDE.md).
