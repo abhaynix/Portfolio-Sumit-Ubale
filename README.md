@@ -44,17 +44,20 @@ cargo run --release        # http://127.0.0.1:8080
 cargo test
 ```
 
-It currently does two things:
+It does three things:
 
 - `GET /api/health` returns `{"status":"ok","db":"connected"}`, or `503` if
   SQLite cannot be queried.
 - Serves `dist/`. Files under `/assets/` that exist are cached as immutable and
   HTML is revalidated. Unknown routes get `404.html` with a 404 status if the
   build has one, and otherwise `index.html`.
+- Manages albums and media under `/api/admin`, stored in SQLite and B2.
+
+> **`/api/admin` has no authentication yet.** Do not expose the server to a
+> network, directly or through a reverse proxy, until it does.
 
 On startup it opens the SQLite database (WAL mode) and creates the `albums`,
-`media` and `jobs` tables if they are missing. Nothing reads or writes them
-yet. It runs two worker threads and shuts down cleanly on SIGINT or SIGTERM.
+`media`, `jobs` and `uploads` tables if they are missing. It runs two worker threads and shuts down cleanly on SIGINT or SIGTERM.
 
 Settings come from the environment or a `.env` file (see `.env.example`):
 
@@ -65,9 +68,43 @@ Settings come from the environment or a `.env` file (see `.env.example`):
 | `DB_PATH` | `./data/portfolio.db` |
 | `STATIC_DIR` | `../dist` |
 | `RUST_LOG` | `info,tower_http=info` |
+| `B2_ENDPOINT`, `B2_REGION`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APP_KEY` | none; without them the routes that need B2 answer `503` |
+| `B2_SOFT_LIMIT_BYTES` | `9500000000` |
 
-**Not ready to replace Netlify yet.** It has no admin or B2 endpoints, and none
-of the redirects or security headers in `netlify.toml`.
+### Admin API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/admin/albums` | create: `slug`, `title`, `category`, optional `visibility` (`public`, `unlisted`, `private`), `driveDownloadUrl`, `expiresAt` |
+| `GET /api/admin/albums` | list |
+| `DELETE /api/admin/albums/:id` | delete the album, its media and their objects |
+| `POST /api/admin/media/presign` | `albumId`, `kind` (`image` or `video`), `thumbBytes`, `displayBytes`, `aspectRatio`, `alt` -> two upload URLs |
+| `POST /api/admin/media/commit` | `albumId`, `thumbKey`, `displayKey` -> records the uploaded media |
+| `DELETE /api/admin/media/:id` | delete both objects and the record |
+| `GET /api/admin/storage` | bytes used against the soft limit and the 10 GB free tier |
+
+Uploading takes three steps: presign, `PUT` each file to its URL with the
+returned `headers`, then commit. The URLs last 10 minutes. Files default to
+`.webp` (`.mp4` for a video display file); `thumbExt` and `displayExt` choose
+`webp`, `avif`, `jpg`, `jpeg`, `mp4` or `webm`.
+
+A presigned upload counts towards the soft limit until it is committed or, after
+an hour, removed by a later presign. Past the limit, presign answers `507`. The
+count covers only what this server recorded, not other files in the bucket.
+
+### B2 setup for the server
+
+The application key needs to read, write and delete files in the bucket.
+
+- **Lifecycle rule (required):** set the bucket to *Keep only the last version*.
+  A delete through the S3 API only hides a file, and hidden files still use
+  storage.
+- **CORS:** browser uploads need an S3 rule allowing `s3_put` from your origin
+  with the `content-type` and `cache-control` headers. A bucket's rules are
+  replaced as a whole, so keep the admin panel's rule (below) alongside it.
+
+**Not ready to replace Netlify yet.** The admin panel still uses the functions,
+and the server has none of the redirects or security headers in `netlify.toml`.
 
 ---
 
