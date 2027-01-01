@@ -52,7 +52,7 @@ export function PortfolioSection() {
     }
   }, [images, videos, batches, isAll, isCinematics])
 
-  useReveal(gridRef, '.portfolio-item', { y: 34, stagger: 0.055 }, [visible.length, category])
+  useReveal(gridRef, '.portfolio-item', {}, [visible.length, category])
 
   const onSelect = (next: string) => {
     if (next === category) return
@@ -113,7 +113,7 @@ export function PortfolioSection() {
         {hasMore && (
           <div className="portfolio-more">
             <button
-              className="learn-more-btn"
+              className="btn btn--outline"
               type="button"
               onClick={() => setBatches(count => count + 1)}
             >

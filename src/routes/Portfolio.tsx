@@ -1,4 +1,5 @@
 import { Gallery } from '../components/gallery/Gallery'
+import { PageHeader } from '../components/layout/PageHeader'
 import { PORTFOLIO_WHATSAPP_MESSAGE, WhatsAppCTA } from '../components/whatsapp/WhatsAppCTA'
 import { PORTFOLIO_CATEGORIES, PORTFOLIO_CATEGORY_LABELS } from '../lib/categories'
 import { PORTFOLIO_LOCAL_BUSINESS } from '../lib/schema'
@@ -21,14 +22,7 @@ export function Portfolio() {
       />
 
       <div className="portfolio-page">
-        <section className="portfolio-hero">
-          <div className="container">
-            <div className="portfolio-hero-content">
-              <h1 className="portfolio-title">Portfolio</h1>
-              <p className="portfolio-subtitle">Capturing moments that last forever</p>
-            </div>
-          </div>
-        </section>
+        <PageHeader title="Portfolio" subtitle="Capturing moments that last forever" />
 
         <section className="portfolio-gallery-section">
           <div className="container">

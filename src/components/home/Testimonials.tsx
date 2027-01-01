@@ -22,8 +22,8 @@ const TESTIMONIALS = [
 export function Testimonials() {
   const sectionRef = useRef<HTMLElement>(null)
 
-  useReveal(sectionRef, '.section-title', { y: 30, duration: 1, stagger: 0 })
-  useReveal(sectionRef, '.testimonial-card', { y: 38, duration: 0.95, stagger: 0.1 })
+  useReveal(sectionRef, '.section-title')
+  useReveal(sectionRef, '.testimonial-card')
 
   return (
     <section className="testimonials section" id="testimonials" ref={sectionRef}>

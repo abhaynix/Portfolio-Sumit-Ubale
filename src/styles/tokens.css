@@ -96,16 +96,22 @@
   --space-24: 6rem;
   --space-32: 8rem;
 
-  /* === Transitions === */
-  --transition-fast: 200ms ease;
-  --transition-base: 300ms ease;
-  --transition-slow: 500ms ease;
-  --transition-slower: 800ms ease;
+  /* === Motion ===
+     One scale for every surface. Curves are strong ease-outs; nothing in the
+     UI eases in, and only the drawer/menu curve is used for large surfaces. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
-  /* === Easing === */
-  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-out: cubic-bezier(0, 0, 0.2, 1);
-  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --duration-stagger: 40ms;
+  --duration-press: 140ms;
+  --duration-quick: 150ms;
+  --duration-fast: 220ms;
+  --duration-medium: 300ms;
+  --duration-image: 600ms;
+
+  --transition-fast: var(--duration-quick) ease;
+  --transition-base: var(--duration-fast) ease;
 
   /* === Z-Index Scale === */
   --z-base: 1;

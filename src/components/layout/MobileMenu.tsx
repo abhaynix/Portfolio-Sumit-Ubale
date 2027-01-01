@@ -1,75 +1,70 @@
-import { useRef } from 'react'
+import { useLenis } from 'lenis/react'
+import type { CSSProperties } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { gsap, useGSAP } from '../../lib/gsap'
-import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { SITE } from '../../lib/site'
 
 const MOBILE_LINKS = [
-  { label: 'Home', to: '/', num: '01' },
-  { label: 'Portfolio', to: '/#portfolio', num: '04' },
-  { label: 'Albums', to: '/albums', num: '05' },
-  { label: 'Gallery', to: '/portfolio', num: '06' },
-  { label: 'About', to: '/#about', num: '07' },
-  { label: 'Enquire', to: '/#contact', num: '08' },
+  { label: 'Home', to: '/' },
+  { label: 'Portfolio', to: '/#portfolio' },
+  { label: 'Albums', to: '/albums' },
+  { label: 'Gallery', to: '/portfolio' },
+  { label: 'About', to: '/#about' },
+  { label: 'Enquire', to: '/#contact' },
 ]
 
-const OPEN_CLIP = 'polygon(0 0, 100% 0, 100% 100%, 0% 100%)'
-const CLOSED_CLIP = 'polygon(0 0, 100% 0, 100% 0, 0 0)'
+/** Position in the stagger, read by the CSS transition delay. */
+const order = (i: number) => ({ '--i': i }) as CSSProperties
 
 /**
- * Full-screen mobile overlay. Timing values ported verbatim from
- * legacy/scripts/navigation.js.
+ * Full-screen mobile overlay. The motion is all CSS (opacity and transform);
+ * this component handles what CSS cannot: Escape, scroll lock and focus.
  */
 export function MobileMenu({ open, onClose }: { open: boolean, onClose: () => void }) {
   const menuRef = useRef<HTMLDivElement>(null)
-  const opened = useRef(false)
-  const reduced = useReducedMotion()
+  const lenis = useLenis()
 
-  useGSAP(() => {
-    const menu = menuRef.current
-    if (!menu) return
+  useEffect(() => {
+    if (!open) return
 
-    // Nothing to do until the menu has been opened once: the closed state is
-    // the CSS default, so animating it on mount would be busywork.
-    if (open) opened.current = true
-    else if (!opened.current) return
-
-    const links = menu.querySelectorAll('.mobile-nav-link')
-    const footer = menu.querySelector('.mobile-menu-footer')
-
-    if (reduced) {
-      // No animation, but the panel must still open and close.
-      gsap.set(menu, { clipPath: open ? OPEN_CLIP : CLOSED_CLIP })
-      gsap.set([links, footer], { y: 0, opacity: open ? 1 : 0 })
-      return
+    const toggle = document.querySelector<HTMLButtonElement>('.nav-toggle')
+    const behind = document.querySelectorAll<HTMLElement>('main, footer')
+    // The overlay does not exist at desktop widths, so widening closes it.
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const onResize = () => { if (desktop.matches) onClose() }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      onClose()
+      toggle?.focus()
     }
 
-    if (open) {
-      gsap.timeline()
-        .to(menu, { clipPath: OPEN_CLIP, duration: 0.8, ease: 'power4.inOut' })
-        .to(links, { y: 0, opacity: 1, duration: 0.6, stagger: 0.08, ease: 'power3.out' }, '-=0.3')
-        .to(footer, { y: 0, opacity: 1, duration: 0.6, ease: 'power3.out' }, '-=0.4')
+    behind.forEach(el => { el.inert = true })
+    document.body.classList.add('no-scroll')
+    lenis?.stop()
+    desktop.addEventListener('change', onResize)
+    document.addEventListener('keydown', onKeyDown)
+    menuRef.current?.querySelector('a')?.focus({ preventScroll: true })
+
+    return () => {
+      behind.forEach(el => { el.inert = false })
+      document.body.classList.remove('no-scroll')
+      lenis?.start()
+      desktop.removeEventListener('change', onResize)
+      document.removeEventListener('keydown', onKeyDown)
     }
-    else {
-      gsap.timeline()
-        .to([links, footer], { y: 20, opacity: 0, duration: 0.4, ease: 'power3.in' })
-        .to(menu, { clipPath: CLOSED_CLIP, duration: 0.6, ease: 'power4.inOut' })
-    }
-  }, { dependencies: [open, reduced] })
+  }, [open, onClose, lenis])
 
   return (
-    <div className={`mobile-menu${open ? ' active' : ''}`} ref={menuRef}>
+    <div id="mobile-menu" className={`mobile-menu${open ? ' active' : ''}`} ref={menuRef}>
       <div className="mobile-menu-container">
-        <nav className="mobile-nav">
-          {MOBILE_LINKS.map(link => (
-            <Link key={link.to} to={link.to} className="mobile-nav-link" onClick={onClose}>
+        <nav className="mobile-nav" aria-label="Mobile">
+          {MOBILE_LINKS.map((link, i) => (
+            <Link key={link.to} to={link.to} className="mobile-nav-link" style={order(i)} onClick={onClose}>
               {link.label}
-              {' '}
-              <span className="mobile-nav-num">{link.num}</span>
             </Link>
           ))}
         </nav>
-        <div className="mobile-menu-footer">
+        <div className="mobile-menu-footer" style={order(MOBILE_LINKS.length)}>
           <p className="mobile-menu-text">Based in Shrigonda Maharashtra India</p>
           <div className="mobile-social">
             <a href={SITE.instagram} className="mobile-social-link" target="_blank" rel="noopener noreferrer">

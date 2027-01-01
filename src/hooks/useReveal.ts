@@ -4,7 +4,6 @@ import { useReducedMotion } from './useReducedMotion'
 
 export interface RevealOptions {
   y?: number
-  scale?: number
   duration?: number
   stagger?: number
   threshold?: number
@@ -31,10 +30,9 @@ export function useReveal(
 ) {
   const reduced = useReducedMotion()
   const {
-    y = 28,
-    scale = 1,
-    duration = 0.9,
-    stagger = 0.06,
+    y = 16,
+    duration = 0.6,
+    stagger = 0.04,
     threshold = 0.12,
     rootMargin = '0px 0px -8% 0px',
   } = opts
@@ -49,6 +47,7 @@ export function useReveal(
     const show = (el: HTMLElement) => {
       el.style.opacity = ''
       el.style.transform = ''
+      el.style.transition = ''
       el.style.willChange = ''
       el.classList.add('is-revealed')
     }
@@ -59,7 +58,8 @@ export function useReveal(
       return
     }
 
-    gsap.set(items, { opacity: 0, y, scale, force3D: true, willChange: 'transform, opacity' })
+    // No compositor hints yet: a gallery can hold over a thousand tiles.
+    gsap.set(items, { opacity: 0, y })
 
     const pending = new Set(items)
 
@@ -68,18 +68,26 @@ export function useReveal(
       if (!entering.length) return
       entering.forEach(el => obs.unobserve(el))
 
+      // CSS hover transitions would fight the tween writing the same values.
+      entering.forEach(el => {
+        el.style.transition = 'none'
+        el.style.willChange = 'transform, opacity'
+      })
+
       gsap.to(entering, {
         opacity: 1,
         y: 0,
-        scale: 1,
         duration,
         ease: 'power3.out',
-        stagger: { each: stagger, from: 'start' },
+        // Capped, so a full screen of tiles never takes seconds to arrive.
+        stagger: { amount: Math.min(stagger * (entering.length - 1), 0.32) },
         overwrite: 'auto',
         onComplete() {
-          // Drop the compositor hint once the work is done.
+          // Hand the element back to CSS, or hover and press never apply.
+          gsap.set(entering, { clearProps: 'transform,opacity,translate,rotate,scale' })
           entering.forEach(el => {
-            el.style.willChange = 'auto'
+            el.style.transition = ''
+            el.style.willChange = ''
             el.classList.add('is-revealed')
             pending.delete(el)
           })

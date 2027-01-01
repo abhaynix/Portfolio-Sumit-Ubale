@@ -7,6 +7,7 @@ import { listMedia, SessionError } from '../lib/b2'
 
 import '../styles/tokens.css'
 import '../styles/base.css'
+import '../styles/buttons.css'
 import '../styles/admin.css'
 
 type State =

@@ -40,7 +40,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
         required
       />
 
-      <button className="admin-button" type="submit" disabled={busy || password === ''}>
+      <button className="btn btn--solid" type="submit" disabled={busy || password === ''}>
         {busy ? 'Signing in…' : 'Sign in'}
       </button>
     </form>

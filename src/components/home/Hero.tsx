@@ -8,9 +8,8 @@ const HERO_POSTER = 'https://res.cloudinary.com/portfolio-sumit-ubale/image/uplo
 const HERO_VIDEO = 'https://exdevx.sirv.com/Haldi/Haldi.spin?profile=true'
 
 /**
- * Cinematic entrance plus scrubbed media parallax.
- * Every duration, offset and ease is ported verbatim from
- * legacy/scripts/hero.js — only the DOM-query style changed.
+ * A slow settle on the media, a short rise for the copy, then scrubbed media
+ * parallax.
  */
 export function Hero() {
   const heroRef = useRef<HTMLElement>(null)
@@ -42,25 +41,13 @@ export function Hero() {
       entrance.to(media, { scale: 1.06, duration: 2.4, ease: 'power2.out' }, 0)
     }
 
-    if (title) {
-      entrance.fromTo(title,
-        { opacity: 0, y: 44, clipPath: 'inset(0 0 100% 0)' },
-        { opacity: 1, y: 0, clipPath: 'inset(0 0 -2% 0)', duration: 1.25 },
-        0.15,
-      )
-    }
-
-    if (subtitle) {
-      entrance.fromTo(subtitle, { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 1 }, '-=0.85')
-    }
-
-    if (scrollCue) {
-      entrance.fromTo(scrollCue, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.7 }, '-=0.5')
-      // Gentle idle cue, started only once the entrance has landed.
-      entrance.call(() => {
-        gsap.to(scrollCue, { y: 8, duration: 1.6, ease: 'sine.inOut', repeat: -1, yoyo: true })
-      })
-    }
+    // Name, then descriptor, then cue: short enough to read straight away.
+    const copy = [title, subtitle, scrollCue].filter(Boolean)
+    entrance.fromTo(copy,
+      { opacity: 0, y: 20 },
+      { opacity: 1, y: 0, duration: 0.7, stagger: 0.08 },
+      0.1,
+    )
 
     // Scrubbed parallax: the media drifts a little slower than the page.
     if (media) {
@@ -109,7 +96,7 @@ export function Hero() {
           Candid Wedding Photography & Cinematic Films
         </p>
       </div>
-      <div className="hero-scroll-cue scroll-indicator" aria-hidden="true">Scroll</div>
+      <div className="hero-scroll-cue" aria-hidden="true"><span>Scroll</span></div>
     </section>
   )
 }

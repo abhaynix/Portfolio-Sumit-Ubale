@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { PageHeader } from '../components/layout/PageHeader'
 import { Seo } from '../lib/seo'
 
 /**
@@ -17,15 +18,14 @@ export function NotFound() {
         robots="noindex,follow"
       />
 
-      <section className="section" style={{ minHeight: '70vh', display: 'grid', placeItems: 'center' }}>
-        <div className="container" style={{ textAlign: 'center' }}>
-          <p className="caption text-gray">Error 404</p>
-          <h1 className="heading-lg">Page not found</h1>
-          <p className="body-lg" style={{ maxWidth: '30rem', margin: '0 auto var(--space-8)' }}>
-            Sorry, the page you are looking for doesn't exist or may have been moved.
-          </p>
-          <Link to="/" className="btn-cta">Back to Home</Link>
-        </div>
+      <section className="not-found">
+        <PageHeader
+          title="Page not found"
+          eyebrow={<p className="caption text-gray">Error 404</p>}
+          subtitle="Sorry, the page you are looking for doesn't exist or may have been moved."
+        >
+          <Link to="/" className="btn btn--solid">Back to Home</Link>
+        </PageHeader>
       </section>
     </>
   )

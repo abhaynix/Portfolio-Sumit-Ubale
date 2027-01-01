@@ -1,13 +1,20 @@
+import { useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Gallery } from '../components/gallery/Gallery'
+import { EnquireCta } from '../components/layout/EnquireCta'
+import { PageHeader } from '../components/layout/PageHeader'
 import { WhatsAppCTA } from '../components/whatsapp/WhatsAppCTA'
 import { usePortfolioData } from '../hooks/usePortfolioData'
 import { Seo } from '../lib/seo'
 import { formatCategoryName } from '../lib/site'
 
+const subscribe = () => () => {}
+
 export function GalleryPage() {
   const [searchParams] = useSearchParams()
-  const slug = searchParams.get('category') ?? searchParams.get('c') ?? 'all'
+  // The page is prerendered without a query string: read it after hydration.
+  const hydrated = useSyncExternalStore(subscribe, () => true, () => false)
+  const slug = (hydrated && (searchParams.get('category') ?? searchParams.get('c'))) || 'all'
   const { data } = usePortfolioData()
 
   const info = data?.portfolio.categories.find(entry => entry.slug === slug)
@@ -25,28 +32,23 @@ export function GalleryPage() {
         twitterDescription="Wedding, pre-wedding, and cinematic photography portfolio. Shrigonda, Maharashtra."
       />
 
-      <section className="gallery-page section">
+      <section className="gallery-page">
         <div className="container">
-          <div className="gallery-header">
-            <Link to="/#portfolio" className="back-link">
-              <span>&larr;</span> Back to Portfolio
-            </Link>
-            <h1 className="gallery-category-title" id="category-title">{heading}</h1>
-          </div>
+          <PageHeader
+            title={heading}
+            titleId="category-title"
+            eyebrow={(
+              <Link to="/#portfolio" className="back-link">
+                <span aria-hidden="true">&larr;</span> Back to Portfolio
+              </Link>
+            )}
+          />
 
           <Gallery />
         </div>
       </section>
 
-      <section className="section service-cta">
-        <div className="container">
-          <div className="cta-box">
-            <h2 className="heading-lg">Ready to capture your story?</h2>
-            <p className="body-lg">Let's create something timeless together.</p>
-            <Link to="/#contact" className="btn-cta">Enquire Now</Link>
-          </div>
-        </div>
-      </section>
+      <EnquireCta />
 
       <WhatsAppCTA />
     </>

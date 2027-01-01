@@ -92,7 +92,7 @@ export function Gallery({
             </svg>
             <h3>Failed to load portfolio</h3>
             <p>{error instanceof Error ? error.message : 'Unable to load portfolio. Please check your connection and try again.'}</p>
-            <button className="gallery-retry-btn" type="button" onClick={() => void refetch()}>
+            <button className="btn btn--solid btn--sm" type="button" onClick={() => void refetch()}>
               Try Again
             </button>
           </div>

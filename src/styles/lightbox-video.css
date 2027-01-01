@@ -13,11 +13,13 @@
   padding: clamp(16px, 3vw, 32px);
   z-index: var(--z-modal);
   opacity: 0;
-  transition: opacity 220ms ease;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .lightbox.active {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .lightbox-overlay {
@@ -36,13 +38,13 @@
   display: grid;
   grid-template-rows: 1fr auto;
   gap: var(--space-4);
-  transform: scale(0.965) translateY(14px);
-  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform: scale(0.97);
+  transition: transform var(--duration-fast) var(--ease-out);
   will-change: transform;
 }
 
 .lightbox.active .lightbox-content {
-  transform: scale(1) translateY(0);
+  transform: scale(1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -245,7 +247,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: transform var(--duration-press) var(--ease-out), background-color var(--transition-fast);
   backdrop-filter: blur(10px);
 }
 
@@ -523,42 +525,6 @@
 
 .gallery-item video::cue {
   color: transparent;
-}
-
-/* Video Play Icon Overlay on Gallery Items */
-.gallery-video-play-icon {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 5;
-  pointer-events: none;
-  opacity: 0.88;
-  transition: all 0.3s ease;
-  background: rgba(0, 0, 0, 0.58);
-  border-radius: 50%;
-  width: 64px;
-  height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.gallery-item:hover .gallery-video-play-icon {
-  opacity: 1;
-  transform: translate(-50%, -50%) scale(1.1);
-  background: rgba(0, 0, 0, 0.7);
-}
-
-.gallery-video-play-icon svg {
-  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5));
-}
-
-/* Hide play icon when video is playing on hover */
-.gallery-item video:not([paused]) ~ .gallery-video-play-icon {
-  opacity: 0;
 }
 
 /* Add play icon overlay for gallery videos */

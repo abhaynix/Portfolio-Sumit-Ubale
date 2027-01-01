@@ -46,7 +46,7 @@ export function WhatsAppButton({ message, children }: { message: string, childre
   return (
     <a
       href={whatsappLink(message)}
-      className="lp-cta-whatsapp"
+      className="btn btn--whatsapp"
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat on WhatsApp"
@@ -58,7 +58,7 @@ export function WhatsAppButton({ message, children }: { message: string, childre
 }
 
 export function PrimaryLink({ to, dark = false, children }: { to: string, dark?: boolean, children: ReactNode }) {
-  const className = `lp-cta-primary${dark ? ' lp-cta-primary--dark' : ''}`
+  const className = `btn ${dark ? 'btn--solid' : 'btn--light'}`
   if (to.startsWith('tel:') || to.startsWith('http')) {
     return <a href={to} className={className}>{children}</a>
   }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 
 export interface NavLinkSpec {
   label: string
@@ -26,6 +26,10 @@ export function Nav({ menuOpen, onToggleMenu }: {
   onToggleMenu: () => void
 }) {
   const [scrolled, setScrolled] = useState(false)
+  const { pathname } = useLocation()
+  // Hash links point into the home page, so only real routes can be current.
+  const isCurrent = (to: string) => !to.includes('#')
+    && (to.startsWith('/service/') ? pathname.startsWith('/service/') : pathname === to)
 
   // State change, not an animation: it runs regardless of motion preference.
   useEffect(() => {
@@ -41,7 +45,8 @@ export function Nav({ menuOpen, onToggleMenu }: {
         <Link to="/" className="nav-logo" aria-label="Home">SUMIT UBALE</Link>
         <div className="nav-menu">
           {NAV_LINKS.map(link => (
-            <Link key={link.to} to={link.to} className={link.cta ? 'nav-cta' : 'nav-link'}>
+            <Link key={link.to} to={link.to} className={link.cta ? 'btn btn--outline btn--sm' : 'nav-link'}
+              aria-current={isCurrent(link.to) ? 'page' : undefined}>
               {link.label}
             </Link>
           ))}
@@ -51,6 +56,7 @@ export function Nav({ menuOpen, onToggleMenu }: {
           type="button"
           aria-label="Toggle navigation"
           aria-expanded={menuOpen}
+          aria-controls="mobile-menu"
           onClick={onToggleMenu}
         >
           <span className="nav-toggle-line" />

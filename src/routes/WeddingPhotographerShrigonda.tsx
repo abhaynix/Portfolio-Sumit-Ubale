@@ -20,11 +20,11 @@ const HERO_WHATSAPP = 'Hi Sumit! I am looking for a wedding photographer in Shri
 const BOOK_WHATSAPP = 'Hi Sumit! I want to book you as my wedding photographer in Shrigonda.'
 
 const SERVICES = [
-  { icon: '📸', name: 'Candid Wedding Photography', copy: ' — Authentic, unscripted storytelling capturing real emotions throughout your wedding day.' },
-  { icon: '🎬', name: 'Cinematic Wedding Films', copy: ' — High-production highlight reels that you\'ll watch for decades.' },
-  { icon: '💑', name: 'Pre-Wedding Shoots', copy: ' — Creative shoots at handpicked scenic locations across Maharashtra.' },
-  { icon: '🚁', name: 'Drone Videography', copy: ' — Breathtaking aerial shots of your wedding venue and celebration.' },
-  { icon: '🎊', name: 'Event Coverage', copy: ' — Haldi, Mehendi, Sangeet, Engagement & Reception — covered in full.' },
+  { name: 'Candid Wedding Photography', copy: ' — Authentic, unscripted storytelling capturing real emotions throughout your wedding day.' },
+  { name: 'Cinematic Wedding Films', copy: ' — High-production highlight reels that you\'ll watch for decades.' },
+  { name: 'Pre-Wedding Shoots', copy: ' — Creative shoots at handpicked scenic locations across Maharashtra.' },
+  { name: 'Drone Videography', copy: ' — Breathtaking aerial shots of your wedding venue and celebration.' },
+  { name: 'Event Coverage', copy: ' — Haldi, Mehendi, Sangeet, Engagement & Reception — covered in full.' },
 ]
 
 const TESTIMONIALS = [
@@ -136,7 +136,6 @@ export function WeddingPhotographerShrigonda() {
         <ul className="lp-service-list">
           {SERVICES.map(service => (
             <li key={service.name}>
-              <span className="lp-service-icon" aria-hidden="true">{service.icon}</span>
               <div><strong>{service.name}</strong>{service.copy}</div>
             </li>
           ))}

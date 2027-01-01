@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 
 /** Site-links nav kept from index.html — these are the indexed SEO routes. */
@@ -11,7 +12,16 @@ const FOOTER_LINKS = [
   { label: 'Albums', to: '/albums' },
 ]
 
+declare const __BUILD_YEAR__: number
+
+/** The year does not change under an open tab: nothing to subscribe to. */
+const subscribe = () => () => {}
+
 export function Footer() {
+  // The build year while hydrating, to match the prerendered HTML, then the
+  // visitor's year.
+  const year = useSyncExternalStore(subscribe, () => new Date().getFullYear(), () => __BUILD_YEAR__)
+
   return (
     <footer className="footer" role="contentinfo">
       <div className="container">
@@ -26,7 +36,7 @@ export function Footer() {
         </nav>
 
         <p className="footer-text">
-          &copy; {new Date().getFullYear()} Sumit Ubale Photography. All rights reserved.
+          &copy; {year} Sumit Ubale Photography. All rights reserved.
         </p>
       </div>
     </footer>

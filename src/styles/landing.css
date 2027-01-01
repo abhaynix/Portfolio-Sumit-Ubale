@@ -15,6 +15,7 @@
   min-height: 90vh;
   display: flex;
   align-items: center;
+  padding: var(--space-24) 0 var(--space-16);
   overflow: hidden;
   background: var(--editorial-black, #0a0a0a);
 }
@@ -38,7 +39,6 @@
 .lp-hero-content {
   position: relative;
   z-index: 2;
-  padding: 0 var(--space-6, 1.5rem);
   max-width: 780px;
 }
 
@@ -47,7 +47,7 @@
   font-size: 0.75rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.72);
   margin-bottom: var(--space-4, 1rem);
 }
 
@@ -80,50 +80,6 @@
   justify-content: center;
 }
 
-.lp-cta-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: #ffffff;
-  color: #0a0a0a;
-  padding: 0.9rem 2rem;
-  font-family: var(--font-sans);
-  font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  text-decoration: none;
-  border-radius: 2px;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.lp-cta-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
-
-/* Inverted variant used under the gallery strips ("View Full Portfolio"). */
-.lp-cta-primary--dark {
-  background: var(--editorial-black, #0a0a0a);
-  color: #fff;
-}
-
-.lp-cta-whatsapp {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: #25D366;
-  color: #ffffff;
-  padding: 0.9rem 2rem;
-  font-family: var(--font-sans);
-  font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  text-decoration: none;
-  border-radius: 2px;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.lp-cta-whatsapp:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(37, 211, 102, 0.35); }
-
 /* Sections */
 .lp-section { padding: 5rem 0; }
 .lp-section-alt { padding: 5rem 0; background: var(--editorial-light-gray, #f7f5f2); }
@@ -135,11 +91,11 @@
   font-size: 0.7rem;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  opacity: 0.45;
+  opacity: 0.65;
   margin-bottom: 0.75rem;
 }
 
-.lp-section-dark .lp-section-label { color: rgba(255, 255, 255, .4); opacity: 1; }
+.lp-section-dark .lp-section-label { color: rgba(255, 255, 255, .6); opacity: 1; }
 .lp-section-dark .lp-section-title { color: #fff; }
 
 .lp-section-title {
@@ -161,7 +117,6 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 2px;
   background: var(--editorial-black, #0a0a0a);
-  margin: 4rem 0 0;
 }
 
 .lp-stat {
@@ -183,7 +138,7 @@
   font-size: 0.75rem;
   letter-spacing: 0.15em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.65);
   margin-top: 0.5rem;
   display: block;
 }
@@ -223,7 +178,7 @@
   align-items: flex-start;
 }
 
-.lp-service-icon { font-size: 1.25rem; }
+.lp-service-list li:before { content: "—"; opacity: 0.4; flex-shrink: 0; }
 
 /* Location cards (pre-wedding page) */
 .lp-locations-grid {
@@ -233,7 +188,7 @@
   margin-top: 2.5rem;
 }
 
-.lp-location-card { border: 1px solid rgba(0, 0, 0, .08); padding: 1.75rem; border-radius: 4px; }
+.lp-location-card { border: 1px solid rgba(0, 0, 0, .08); padding: 1.75rem; border-radius: var(--radius-lg); }
 .lp-location-name { font-family: var(--font-serif); font-size: 1.25rem; font-weight: 600; margin-bottom: .5rem; }
 .lp-location-desc { font-family: var(--font-sans); font-size: .875rem; line-height: 1.7; opacity: .6; }
 
@@ -267,7 +222,7 @@
 .lp-package--featured { border-color: rgba(201, 169, 110, .4); }
 .lp-package-name { font-family: var(--font-serif); font-size: 1.5rem; font-weight: 600; color: #fff; margin-bottom: .5rem; }
 .lp-package--featured .lp-package-name { color: #c9a96e; }
-.lp-package-sub { font-family: var(--font-sans); font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; color: rgba(255, 255, 255, .4); margin-bottom: 1.5rem; }
+.lp-package-sub { font-family: var(--font-sans); font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; color: rgba(255, 255, 255, .6); margin-bottom: 1.5rem; }
 .lp-package-features { list-style: none; display: flex; flex-direction: column; gap: .75rem; }
 .lp-package-features li { font-family: var(--font-sans); font-size: .9rem; color: rgba(255, 255, 255, .65); display: flex; gap: .5rem; align-items: baseline; }
 .lp-package-features li:before { content: '→'; color: rgba(255, 255, 255, .3); flex-shrink: 0; }
@@ -298,10 +253,10 @@
 
 /* Testimonials */
 .lp-testimonials { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 2rem; margin-top: 3rem; }
-.lp-testimonial-card { border: 1px solid rgba(0, 0, 0, 0.08); padding: 2rem; border-radius: 4px; }
+.lp-testimonial-card { border: 1px solid rgba(0, 0, 0, 0.08); padding: 2rem; border-radius: var(--radius-lg); }
 .lp-stars { color: #c9a96e; margin-bottom: 0.75rem; font-size: 1rem; }
 .lp-testimonial-text { font-family: var(--font-sans); font-size: 0.95rem; line-height: 1.8; opacity: 0.75; font-style: italic; margin-bottom: 1rem; }
-.lp-testimonial-author { font-family: var(--font-sans); font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.5; }
+.lp-testimonial-author { font-family: var(--font-sans); font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.65; }
 
 /* FAQ */
 .lp-faq { margin-top: 3rem; }
@@ -331,13 +286,18 @@
   font-family: var(--font-sans);
   font-size: 0.95rem;
   line-height: 1.8;
-  opacity: 0.65;
-  max-height: 0;
-  overflow: hidden;
-  transition: max-height 0.35s ease, padding 0.2s ease;
+  opacity: 0.7;
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--duration-fast) var(--ease-out),
+    visibility var(--duration-fast);
 }
 
-.lp-faq-item.is-open .lp-faq-answer { max-height: 400px; padding-bottom: 1.25rem; }
+.lp-faq-answer > div { overflow: hidden; min-height: 0; }
+.lp-faq-answer p { padding-bottom: 1.25rem; }
+.lp-faq-item.is-open .lp-faq-answer { grid-template-rows: 1fr; visibility: visible; }
 
 /* Final CTA */
 .lp-final-cta {
@@ -361,7 +321,7 @@
   text-align: center;
   padding: 2rem 1.5rem;
   font-size: 0.8rem;
-  opacity: 0.4;
+  opacity: 0.65;
   font-family: var(--font-sans, sans-serif);
   line-height: 1.7;
 }
@@ -373,31 +333,18 @@
    nothing between the 640px breakpoint and the 1100px container.
    ============================================================ */
 
-.lp-cta-primary:focus-visible,
-.lp-cta-whatsapp:focus-visible,
-.lp-faq-question:focus-visible,
-.lp-gallery-strip a:focus-visible {
+.lp-faq-question:focus-visible {
   outline: 2px solid var(--editorial-black);
   outline-offset: 3px;
   border-radius: 2px;
 }
 
-/* On the dark hero and dark sections the ring must invert to stay visible. */
-.lp-hero .lp-cta-primary:focus-visible,
-.lp-hero .lp-cta-whatsapp:focus-visible,
-.lp-final-cta .lp-cta-primary:focus-visible,
-.lp-section-dark :focus-visible {
-  outline-color: #fff;
-}
-
-/* Press feedback: these were hover-only, so touch users got nothing. */
-.lp-cta-primary:active,
-.lp-cta-whatsapp:active { transform: scale(0.97); }
-
 @media (max-width: 640px) {
-  .lp-gallery-strip { grid-template-columns: repeat(2, 1fr); }
+  .lp-gallery-strip { gap: 6px; }
   .lp-gallery-strip--wide { grid-template-columns: 1fr; }
-  .lp-stats { grid-template-columns: 1fr; }
+  .lp-stat { padding: 1.75rem 0.5rem; }
+  .lp-stat-number { font-size: 2.25rem; }
+  .lp-stat-label { font-size: 0.65rem; letter-spacing: 0.1em; }
 }
 
 @media (min-width: 641px) and (max-width: 1024px) {
@@ -409,16 +356,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lp-cta-primary,
-  .lp-cta-whatsapp,
-  .lp-testimonial-card,
-  .lp-gallery-strip img,
   .lp-faq-answer,
-  .lp-location-card {
-    transition: none !important;
-    animation: none !important;
-  }
-  .lp-cta-primary:active,
-  .lp-cta-whatsapp:active { transform: none; }
+  .lp-faq-question:after { transition: none; }
   .lp-hero-bg { transform: none !important; }
 }
