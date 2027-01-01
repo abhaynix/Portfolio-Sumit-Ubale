@@ -53,9 +53,6 @@ It does three things:
   build has one, and otherwise `index.html`.
 - Manages albums and media under `/api/admin`, stored in SQLite and B2.
 
-> **`/api/admin` has no authentication yet.** Do not expose the server to a
-> network, directly or through a reverse proxy, until it does.
-
 On startup it opens the SQLite database (WAL mode) and creates the `albums`,
 `media`, `jobs` and `uploads` tables if they are missing. It runs two worker threads and shuts down cleanly on SIGINT or SIGTERM.
 
@@ -70,6 +67,27 @@ Settings come from the environment or a `.env` file (see `.env.example`):
 | `RUST_LOG` | `info,tower_http=info` |
 | `B2_ENDPOINT`, `B2_REGION`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APP_KEY` | none; without them the routes that need B2 answer `503` |
 | `B2_SOFT_LIMIT_BYTES` | `9500000000` |
+| `AUTH_MODE` | none; `/api/admin` answers `503` |
+| `ADMIN_PASSWORD_HASH`, `SESSION_SECRET` | none; required by `password` mode |
+| `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | none; required by `cloudflare_access` mode |
+| `TRUST_CF_PROXY` | `false` |
+| `CF_ZONE_ID`, `CF_API_TOKEN` | none; the edge cache is not purged |
+
+### Admin sign-in
+
+Every `/api/admin` route except login and logout needs it. A mode that is named
+but incompletely configured stops the server from starting.
+
+- `password`: `POST /api/admin/login` with JSON `{"password": "..."}` sets an
+  8-hour `sup_admin` cookie. Five failures from one address in 15 minutes get
+  `429` with `Retry-After`. The count is kept in memory, and behind a proxy
+  without `TRUST_CF_PROXY` all clients share it.
+- `cloudflare_access`: requests need a valid `Cf-Access-Jwt-Assertion` header,
+  which Cloudflare adds for an application protecting `/api/admin`.
+
+Creating or deleting an album, committing media and deleting media purge
+`https://supf.in/api/portfolio` and
+`https://supf.in/api/portfolio/albums/{slug}` from Cloudflare, by exact URL.
 
 ### Admin API
 
