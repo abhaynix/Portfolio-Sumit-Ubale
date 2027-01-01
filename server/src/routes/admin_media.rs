@@ -34,10 +34,14 @@ const RESERVATION_SECS: i64 = 3600;
 /// Expired uploads cleaned up per presign request.
 const SWEEP_BATCH: u32 = 50;
 
+/// How long the preview URLs in a media listing work.
+const PREVIEW_URL_SECS: u64 = 3600;
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/albums", post(create_album).get(list_albums))
         .route("/albums/{id}", delete(delete_album))
+        .route("/media", get(list_media))
         .route("/media/presign", post(presign))
         .route("/media/commit", post(commit))
         .route("/media/{id}", delete(delete_media))
@@ -637,6 +641,51 @@ async fn delete_media(
     .await?;
     purge_portfolio_cache(state.cloudflare.clone(), &slug);
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Media {
+    id: String,
+    album_slug: String,
+    kind: String,
+    thumb_url: String,
+    display_url: String,
+    bytes_stored: i64,
+    alt: String,
+    created_at: i64,
+}
+
+async fn list_media(State(state): State<AppState>) -> ApiResult<Json<Vec<Media>>> {
+    let b2 = storage_client(&state)?;
+    let mut media: Vec<Media> = with_db(&state, |conn| {
+        conn.prepare(
+            "SELECT m.id, a.slug, m.kind, m.thumb_key, m.display_key,
+                    m.bytes_stored, m.alt, m.created_at
+             FROM media m JOIN albums a ON a.id = m.album_id
+             ORDER BY m.created_at DESC",
+        )?
+        .query_map([], |row| {
+            Ok(Media {
+                id: row.get(0)?,
+                album_slug: row.get(1)?,
+                kind: row.get(2)?,
+                // Keys here, signed below.
+                thumb_url: row.get(3)?,
+                display_url: row.get(4)?,
+                bytes_stored: row.get(5)?,
+                alt: row.get(6)?,
+                created_at: row.get(7)?,
+            })
+        })?
+        .collect()
+    })
+    .await?;
+    for item in &mut media {
+        item.thumb_url = b2.presign_get(&item.thumb_url, PREVIEW_URL_SECS);
+        item.display_url = b2.presign_get(&item.display_url, PREVIEW_URL_SECS);
+    }
+    Ok(Json(media))
 }
 
 // ---------------------------------------------------------------- storage

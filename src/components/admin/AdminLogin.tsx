@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { login } from '../../lib/b2'
+import { login } from '../../lib/api'
 
 export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
   const [password, setPassword] = useState('')

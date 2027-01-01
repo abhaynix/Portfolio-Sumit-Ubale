@@ -235,6 +235,12 @@ async fn upload_commit_and_delete() {
     );
     assert_eq!(api.used_bytes().await, 30);
 
+    let (status, listed) = api.call("GET", "/media", Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(listed[0]["albumSlug"], "haldi");
+    let url = listed[0]["thumbUrl"].as_str().unwrap();
+    assert!(url.contains(thumb) && url.contains("X-Amz-Signature="));
+
     let uri = format!("/media/{}", committed["id"].as_str().unwrap());
     assert_eq!(
         api.call("DELETE", &uri, Value::Null).await.0,

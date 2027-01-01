@@ -106,6 +106,7 @@ async fn every_admin_route_needs_a_session() {
     for (method, path) in [
         ("POST", "albums"),
         ("DELETE", "albums/x"),
+        ("GET", "media"),
         ("POST", "media/presign"),
         ("POST", "media/commit"),
         ("DELETE", "media/x"),

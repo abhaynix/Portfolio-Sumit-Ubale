@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Head } from 'vite-react-ssg'
 import { AdminLogin } from '../components/admin/AdminLogin'
 import { AdminPanel } from '../components/admin/AdminPanel'
-import type { B2File } from '../lib/b2'
-import { listMedia, SessionError } from '../lib/b2'
+import type { Media } from '../lib/api'
+import { listMedia, SessionError } from '../lib/api'
 
 import '../styles/tokens.css'
 import '../styles/base.css'
@@ -13,7 +13,7 @@ import '../styles/admin.css'
 type State =
   | { status: 'checking' }
   | { status: 'out' }
-  | { status: 'in', files: B2File[] }
+  | { status: 'in', files: Media[], error: string | null }
 
 /**
  * The admin panel lives outside the site Layout: it needs no nav, footer,
@@ -29,7 +29,7 @@ export function Admin() {
 
   const probe = useCallback(async () => {
     try {
-      setState({ status: 'in', files: await listMedia() })
+      setState({ status: 'in', files: await listMedia(), error: null })
     }
     catch (cause) {
       if (cause instanceof SessionError) {
@@ -38,7 +38,8 @@ export function Admin() {
       }
       // A B2 or network failure is not an auth failure: let the panel open and
       // report it, so the admin can retry instead of retyping the password.
-      setState({ status: 'in', files: [] })
+      const error = cause instanceof Error ? cause.message : 'Could not load media'
+      setState({ status: 'in', files: [], error })
     }
   }, [])
 
@@ -60,6 +61,7 @@ export function Admin() {
       {state.status === 'in' && (
         <AdminPanel
           initialFiles={state.files}
+          initialError={state.error}
           onSignedOut={() => setState({ status: 'out' })}
         />
       )}
