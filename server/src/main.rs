@@ -1,9 +1,14 @@
-//! Serves the prerendered site and the API that will replace Netlify Functions.
+//! Serves the prerendered site and its API.
 
 mod auth;
 mod b2;
+mod backup;
 mod cloudflare;
 mod db;
+mod drive_sync;
+mod ingest;
+mod media;
+mod middleware;
 mod routes;
 
 use std::{
@@ -18,7 +23,7 @@ use axum::{
     Json, Router,
     extract::{Request, State},
     http::{HeaderValue, StatusCode, header},
-    middleware::{self, Next},
+    middleware::{Next, from_fn, from_fn_with_state},
     response::Response,
     routing::{any, get},
 };
@@ -32,7 +37,8 @@ use tower_http::{
 use tracing_subscriber::EnvFilter;
 
 use crate::{
-    auth::Auth, b2::B2, cloudflare::Cloudflare, routes::admin_media::DEFAULT_SOFT_LIMIT_BYTES,
+    auth::Auth, b2::B2, backup::Backup, cloudflare::Cloudflare, drive_sync::Drive,
+    routes::admin_media::DEFAULT_SOFT_LIMIT_BYTES,
 };
 
 /// One connection behind a lock: plenty for a single-admin portfolio.
@@ -47,6 +53,27 @@ struct AppState {
     auth: Arc<Auth>,
     /// `None` until Cloudflare is configured; changes then skip the purge.
     cloudflare: Option<Arc<Cloudflare>>,
+    /// Where browsers load media from, without a trailing slash.
+    media_cdn: Arc<str>,
+    /// `None` until `DRIVE_PUBLISH_ROOT` is set.
+    drive: Option<Arc<Drive>>,
+}
+
+#[cfg(test)]
+impl AppState {
+    fn for_test(b2: Option<B2>, auth: Auth) -> Self {
+        let conn = Connection::open_in_memory().unwrap();
+        db::init(&conn).unwrap();
+        Self {
+            db: Arc::new(Mutex::new(conn)),
+            b2: b2.map(Arc::new),
+            soft_limit_bytes: DEFAULT_SOFT_LIMIT_BYTES,
+            auth: Arc::new(auth),
+            cloudflare: None,
+            media_cdn: media::DEFAULT_CDN_URL.into(),
+            drive: None,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -105,38 +132,55 @@ async fn revalidate_html(request: Request, next: Next) -> Response {
 /// router adds after the check.
 fn admin_router(state: &AppState) -> Router<AppState> {
     routes::admin_media::router()
-        .route_layer(middleware::from_fn_with_state(
-            state.clone(),
-            auth::require_admin,
-        ))
+        .merge(drive_sync::router())
+        .route_layer(from_fn_with_state(state.clone(), auth::require_admin))
         .merge(auth::router())
 }
 
 fn app(state: AppState, static_dir: &Path) -> Router {
     let assets = Router::new()
         .fallback_service(ServeDir::new(static_dir.join("assets")))
-        .layer(middleware::from_fn(cache_assets));
+        .layer(from_fn(cache_assets));
 
     // /gallery answers with gallery/index.html directly. A redirect to
     // /gallery/ would disagree with the canonical URLs.
     let pages = ServeDir::new(static_dir).redirect_to_trailing_slash(false);
 
+    // Client galleries are rendered in the browser; they all get one shell.
+    let share = static_dir.join("share/_/index.html");
+    let share = if share.is_file() {
+        share
+    } else {
+        static_dir.join("index.html")
+    };
+
     let router = Router::new()
         .route("/api/health", get(health))
+        .merge(routes::public_portfolio::router())
+        .merge(routes::share::router())
+        .route_service("/share/{slug}", ServeFile::new(share))
         .nest("/api/admin", admin_router(&state))
         // Unknown API paths are errors, not pages.
         .route("/api/{*path}", any(|| async { StatusCode::NOT_FOUND }))
         .nest_service("/assets", assets);
 
-    let not_found = static_dir.join("404.html");
-    let router = if not_found.is_file() {
-        router.fallback_service(pages.not_found_service(ServeFile::new(not_found)))
-    } else {
-        router.fallback_service(pages.fallback(ServeFile::new(static_dir.join("index.html"))))
+    let not_found = ["404.html", "404/index.html"]
+        .map(|name| static_dir.join(name))
+        .into_iter()
+        .find(|path| path.is_file());
+    let router = match not_found {
+        Some(page) => router.fallback_service(pages.not_found_service(ServeFile::new(page))),
+        None => {
+            router.fallback_service(pages.fallback(ServeFile::new(static_dir.join("index.html"))))
+        }
     };
 
     router
-        .layer(middleware::from_fn(revalidate_html))
+        .layer(from_fn(revalidate_html))
+        .layer(from_fn_with_state(
+            state.clone(),
+            middleware::headers::apply,
+        ))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http())
         .with_state(state)
@@ -209,6 +253,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if auth.is_disabled() {
         tracing::warn!("AUTH_MODE is unset: the admin API is disabled");
     }
+    let ingest_dir = PathBuf::from(setting("INGEST_DIR", "/tmp/ingest"));
+    ingest::sweep(&ingest_dir);
     let state = AppState {
         db: Arc::new(Mutex::new(db::open(&db_path)?)),
         b2,
@@ -216,7 +262,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .parse()?,
         auth: Arc::new(auth),
         cloudflare: Cloudflare::from_env(),
+        media_cdn: setting("MEDIA_CDN_URL", media::DEFAULT_CDN_URL)
+            .trim_end_matches('/')
+            .into(),
+        drive: Drive::from_env(ingest_dir),
     };
+    match Backup::from_env(&db_path)? {
+        Some(backup) => {
+            tokio::spawn(backup.run_daily());
+        }
+        None => tracing::warn!("B2_BACKUP_BUCKET is unset: the database is not backed up"),
+    }
     let listener = tokio::net::TcpListener::bind(SocketAddr::new(host, port)).await?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
@@ -252,15 +308,7 @@ mod tests {
         }
 
         async fn get(&self, uri: &str) -> (StatusCode, Option<String>, String) {
-            let conn = Connection::open_in_memory().unwrap();
-            db::init(&conn).unwrap();
-            let state = AppState {
-                db: Arc::new(Mutex::new(conn)),
-                b2: None,
-                soft_limit_bytes: DEFAULT_SOFT_LIMIT_BYTES,
-                auth: Arc::new(Auth::disabled()),
-                cloudflare: None,
-            };
+            let state = AppState::for_test(None, Auth::disabled());
             let response = app(state, &self.0)
                 .oneshot(Request::get(uri).body(Body::empty()).unwrap())
                 .await

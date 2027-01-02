@@ -1,11 +1,9 @@
 import { useRef } from 'react'
 import { usePageLoaded } from '../../hooks/usePageLoaded'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { useLazyVideo } from '../../hooks/useVideoPlayback'
 import { gsap, ScrollTrigger, useGSAP } from '../../lib/gsap'
 
 const HERO_POSTER = 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp'
-const HERO_VIDEO = 'https://exdevx.sirv.com/Haldi/Haldi.spin?profile=true'
 
 /**
  * A slow settle on the media, a short rise for the copy, then scrubbed media
@@ -13,11 +11,8 @@ const HERO_VIDEO = 'https://exdevx.sirv.com/Haldi/Haldi.spin?profile=true'
  */
 export function Hero() {
   const heroRef = useRef<HTMLElement>(null)
-  const videoRef = useRef<HTMLVideoElement>(null)
   const reduced = useReducedMotion()
   const loaded = usePageLoaded()
-
-  useLazyVideo(videoRef)
 
   useGSAP(() => {
     // Markup is visible by default, so reduced motion simply animates nothing.
@@ -71,17 +66,7 @@ export function Hero() {
   return (
     <section className="hero" id="home" ref={heroRef}>
       <div className="hero-media-wrapper">
-        <video
-          ref={videoRef}
-          className="hero-video"
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="none"
-          poster={HERO_POSTER}
-          data-src={HERO_VIDEO}
-        />
+        <img className="hero-video" src={HERO_POSTER} alt="" />
         <div className="hero-overlay" />
       </div>
       <div className="hero-content">

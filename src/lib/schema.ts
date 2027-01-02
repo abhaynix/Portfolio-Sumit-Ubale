@@ -29,7 +29,7 @@ export const HOME_LOCAL_BUSINESS = {
   '@context': 'https://schema.org',
   '@type': ['LocalBusiness', 'Photographer'],
   'name': 'Sumit Ubale Photography',
-  'image': 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?profile=true',
+  'image': 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp',
   '@id': 'https://supf.in',
   'url': 'https://supf.in',
   'telephone': '+919552265951',
@@ -141,7 +141,7 @@ export const PORTFOLIO_LOCAL_BUSINESS = {
   '@context': 'https://schema.org',
   '@type': ['LocalBusiness', 'Photographer'],
   'name': 'Sumit Ubale Photography',
-  'image': 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?profile=true',
+  'image': 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp',
   '@id': 'https://supf.in',
   'url': 'https://supf.in',
   'telephone': '+919552265951',
@@ -167,7 +167,7 @@ export const SERVICE_PROFESSIONAL_SERVICE = {
   'url': 'https://supf.in/pages/service.html',
   'telephone': '+919552265951',
   'email': 'sumitubale5050@gmail.com',
-  'image': 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?profile=true',
+  'image': 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp',
   'priceRange': '$$',
   'address': ADDRESS,
   'areaServed': [
@@ -200,7 +200,7 @@ export const SHRIGONDA_LOCAL_BUSINESS = {
   '@id': 'https://supf.in',
   'url': 'https://supf.in/pages/wedding-photographer-shrigonda.html',
   'telephone': '+919552265951',
-  'image': 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?profile=true',
+  'image': 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp',
   'priceRange': '$$',
   'address': ADDRESS,
   'areaServed': [
@@ -242,7 +242,7 @@ export const PREWEDDING_LOCAL_BUSINESS = {
   '@id': 'https://supf.in',
   'url': 'https://supf.in/pages/pre-wedding-shoot-ahilyanagar.html',
   'telephone': '+919552265951',
-  'image': 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?profile=true',
+  'image': 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp',
   'priceRange': '$$',
   'address': ADDRESS,
   'areaServed': [
@@ -287,7 +287,7 @@ export const CINEMATIC_LOCAL_BUSINESS = {
   '@id': 'https://supf.in',
   'url': 'https://supf.in/pages/cinematic-wedding-films-maharashtra.html',
   'telephone': '+919552265951',
-  'image': 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?profile=true',
+  'image': 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp',
   'priceRange': '$$',
   'address': ADDRESS,
   'areaServed': [
@@ -340,7 +340,7 @@ export const CANDID_LOCAL_BUSINESS = {
   '@id': 'https://supf.in',
   'url': 'https://supf.in/pages/candid-photographer-maharashtra.html',
   'telephone': '+919552265951',
-  'image': 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?profile=true',
+  'image': 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp',
   'priceRange': '$$',
   'address': ADDRESS,
   'areaServed': [

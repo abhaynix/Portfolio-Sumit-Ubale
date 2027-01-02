@@ -86,10 +86,13 @@ export function PortfolioSection() {
             ? <p className="gallery-empty-inline">No work in this category yet.</p>
             : visible.map(item => (
                 <div className="portfolio-item" data-type={item.type} key={item.src}>
-                  {item.type === 'video'
+                  {item.embedUrl
+                    ? <iframe className="lightbox-embed" src={item.embedUrl} title={item.alt} loading="lazy" allowFullScreen />
+                    : item.type === 'video'
                     ? (
                         <video
                           src={item.src}
+                          poster={item.thumbSrc || undefined}
                           muted
                           loop
                           playsInline
@@ -100,7 +103,7 @@ export function PortfolioSection() {
                       )
                     : (
                         <img
-                          src={item.src}
+                          src={item.thumbSrc}
                           alt={item.alt || item.title || 'Portfolio image'}
                           loading="lazy"
                           decoding="async"

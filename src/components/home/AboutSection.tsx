@@ -36,7 +36,7 @@ export function AboutSection() {
         <div className="about-grid">
           <div className="about-image-wrapper">
             <img
-              src="https://exdevx.sirv.com/3.jpg?profile=true"
+              src="https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771140026/About_ckm79s.jpg"
               alt="Sumit Ubale - Photographer portrait"
               className="about-image"
               width="600"

@@ -119,9 +119,9 @@ export function WeddingPhotographerShrigonda() {
       >
         <LandingGalleryStrip
           images={[
-            { src: 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?w=500&q=80', alt: 'Candid wedding photography Shrigonda' },
-            { src: 'https://exdevx.sirv.com/3.jpg?w=500&q=80', alt: 'Wedding portrait Ahilyanagar' },
-            { src: 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?w=500&q=80', alt: 'Bride candid wedding Shrigonda' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp', alt: 'Candid wedding photography Shrigonda' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771008378/GMP08326_ukawqp.jpg', alt: 'Wedding portrait Ahilyanagar' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp', alt: 'Bride candid wedding Shrigonda' },
           ]}
           cta={{ to: '/portfolio', label: 'View Full Portfolio' }}
         />

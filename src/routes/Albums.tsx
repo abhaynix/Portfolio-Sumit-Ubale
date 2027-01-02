@@ -6,12 +6,6 @@ import { usePortfolioData } from '../hooks/usePortfolioData'
 import { useReveal } from '../hooks/useReveal'
 import { Seo } from '../lib/seo'
 
-/** Sirv needs `profile=true` on the cover URL for colour accuracy. */
-function withSirvProfile(src: string): string {
-  if (!src.includes('sirv.com') || src.includes('profile=true')) return src
-  return `${src}${src.includes('?') ? '&' : '?'}profile=true`
-}
-
 export function Albums() {
   const gridRef = useRef<HTMLDivElement>(null)
   const { data } = usePortfolioData()
@@ -32,7 +26,7 @@ export function Albums() {
         return {
           ...category,
           // A category with only films has no still: the card stays dark.
-          cover: cover ? withSirvProfile(cover.src) : null,
+          cover: cover ? cover.thumbSrc : null,
         }
       })
   }, [data, seed])

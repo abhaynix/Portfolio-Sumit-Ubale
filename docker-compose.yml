@@ -1,0 +1,40 @@
+# For Dokploy. Values come from its environment settings, or a local .env.
+# In .env, single-quote ADMIN_PASSWORD_HASH so the `$` signs survive.
+services:
+  portfolio:
+    image: ghcr.io/abhaynix/portfolio-sumit-ubale:latest
+    restart: unless-stopped
+    mem_limit: 512m
+    expose:
+      - "3000"
+    volumes:
+      - portfolio_data:/data
+    environment:
+      AUTH_MODE: ${AUTH_MODE:-}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+      B2_ENDPOINT: ${B2_ENDPOINT:-}
+      B2_REGION: ${B2_REGION:-}
+      B2_BUCKET: ${B2_BUCKET:-}
+      B2_KEY_ID: ${B2_KEY_ID:-}
+      B2_APP_KEY: ${B2_APP_KEY:-}
+      B2_SOFT_LIMIT_BYTES: ${B2_SOFT_LIMIT_BYTES:-}
+      B2_BACKUP_BUCKET: ${B2_BACKUP_BUCKET:-}
+      B2_BACKUP_KEY_ID: ${B2_BACKUP_KEY_ID:-}
+      B2_BACKUP_APP_KEY: ${B2_BACKUP_APP_KEY:-}
+      CF_ZONE_ID: ${CF_ZONE_ID:-}
+      CF_API_TOKEN: ${CF_API_TOKEN:-}
+      DRIVE_PUBLISH_ROOT: ${DRIVE_PUBLISH_ROOT:-}
+      MEDIA_CDN_URL: ${MEDIA_CDN_URL:-https://media.supf.in}
+      TRUST_CF_PROXY: ${TRUST_CF_PROXY:-false}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  portfolio_data:

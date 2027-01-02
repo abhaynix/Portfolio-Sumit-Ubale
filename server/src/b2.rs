@@ -150,7 +150,7 @@ impl B2 {
                 let [endpoint, region, bucket, key_id, app_key] = values;
                 Self::new(&endpoint, &region, &bucket, &key_id, &app_key).map(Some)
             }
-            // B2_KEY_ID alone is the Netlify Functions' setup, not a mistake.
+            // B2_KEY_ID without an endpoint or region means B2 is not set up yet.
             _ if values[0].is_empty() && values[1].is_empty() => Ok(None),
             _ => Err(format!(
                 "incomplete B2 configuration, missing {}",
@@ -180,12 +180,49 @@ impl B2 {
         Ok(action.sign(Duration::from_secs(expires_secs)).into())
     }
 
-    /// A temporary download URL; the bucket is private.
-    pub fn presign_get(&self, key: &str, expires_secs: u64) -> String {
-        self.bucket
-            .get_object(Some(&self.credentials), key)
-            .sign(Duration::from_secs(expires_secs))
-            .into()
+    /// Uploads a media object from this server.
+    pub async fn put(&self, key: &str, content_type: &str, body: Vec<u8>) -> Result<(), B2Error> {
+        if !is_valid_key(key) {
+            return Err(B2Error::InvalidKey);
+        }
+        self.send(key, content_type, Some(CACHE_CONTROL), body)
+            .await
+    }
+
+    /// Uploads outside the media key space, for backups.
+    pub async fn put_private(
+        &self,
+        key: &str,
+        content_type: &str,
+        body: Vec<u8>,
+    ) -> Result<(), B2Error> {
+        self.send(key, content_type, None, body).await
+    }
+
+    async fn send(
+        &self,
+        key: &str,
+        content_type: &str,
+        cache_control: Option<&str>,
+        body: Vec<u8>,
+    ) -> Result<(), B2Error> {
+        let mut action = self.bucket.put_object(Some(&self.credentials), key);
+        let headers = action.headers_mut();
+        headers.insert("content-type", content_type.to_owned());
+        if let Some(value) = cache_control {
+            headers.insert("cache-control", value.to_owned());
+        }
+        let mut request = self
+            .http
+            .put(action.sign(INTERNAL_URL))
+            .header("content-type", content_type)
+            .timeout(Duration::from_secs(300))
+            .body(body);
+        if let Some(value) = cache_control {
+            request = request.header("cache-control", value);
+        }
+        request.send().await?.error_for_status()?;
+        Ok(())
     }
 
     /// The stored size of an object, or `None` if it is not there.

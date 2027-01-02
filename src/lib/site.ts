@@ -9,7 +9,7 @@ export const SITE = {
   whatsappNumber: '919552265951',
   email: 'sumitubale5050@gmail.com',
   instagram: 'https://www.instagram.com/sumit_ubale_photography/',
-  ogImage: 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?profile=true',
+  ogImage: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp',
   themeColor: '#F5F5F2',
   geo: {
     region: 'IN-MH',

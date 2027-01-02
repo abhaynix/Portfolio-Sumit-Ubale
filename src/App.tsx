@@ -2,8 +2,8 @@ import type { RouteRecord } from 'vite-react-ssg'
 import { Layout } from './Layout'
 
 /**
- * Routes map 1:1 onto the URLs the static site served; netlify.toml 301s the
- * old `.html` paths onto these.
+ * Routes map 1:1 onto the URLs the static site served; the server 301s the
+ * old `.html` paths onto these (server/src/middleware/headers.rs).
  */
 export const routes: RouteRecord[] = [
   {
@@ -46,6 +46,19 @@ export const routes: RouteRecord[] = [
       {
         path: 'candid-photographer-maharashtra',
         lazy: () => import('./routes/CandidPhotographerMaharashtra'),
+      },
+
+      // One shell is prerendered; the server serves it for every client gallery.
+      {
+        path: 'share/:slug',
+        lazy: () => import('./routes/ShareGallery'),
+        entry: 'src/routes/ShareGallery.tsx',
+        getStaticPaths: () => ['share/_'],
+      },
+      // Prerendered so the server has a page to answer unknown URLs with.
+      {
+        path: '404',
+        lazy: () => import('./routes/NotFound'),
       },
 
       // 404 — must be the last route

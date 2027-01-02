@@ -22,13 +22,30 @@ const PauseIcon = ({ size }: { size: number }) => (
   </svg>
 )
 
+/** A stored clip gets the custom player; a YouTube or Vimeo film its own. */
+export function LightboxVideo(props: {
+  item: LightboxItem
+  onSpaceToggle: (toggle: () => void) => void
+}) {
+  if (!props.item.embedUrl) return <FilePlayer {...props} />
+  return (
+    <iframe
+      className="lightbox-embed"
+      src={props.item.embedUrl}
+      title={props.item.alt || props.item.title || 'Video'}
+      allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+      allowFullScreen
+    />
+  )
+}
+
 /**
  * The lightbox's custom video player: centre play/pause, progress bar, time,
  * mute, volume, playback speed and fullscreen. Ported from the video controls
  * in legacy/scripts/core.js; the markup keeps the class names that
  * styles/lightbox-video.css targets.
  */
-export function LightboxVideo({ item, onSpaceToggle }: {
+function FilePlayer({ item, onSpaceToggle }: {
   item: LightboxItem
   onSpaceToggle: (toggle: () => void) => void
 }) {
