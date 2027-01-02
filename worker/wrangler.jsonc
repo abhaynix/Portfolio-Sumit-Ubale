@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "supf-media-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "observability": { "enabled": true },
+  // Every deploy writes these over the dashboard values. Put the real ones here.
+  "vars": {
+    "B2_HOST": "f005.backblazeb2.com",
+    "B2_BUCKET": "",
+    "ALLOWED_ORIGIN": "https://supf.in"
+  }
+}
