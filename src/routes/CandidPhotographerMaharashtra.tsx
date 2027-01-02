@@ -111,9 +111,9 @@ export function CandidPhotographerMaharashtra() {
       <LandingSection label="Portfolio" headingId="gallery-heading" title="Candid Wedding Gallery">
         <LandingGalleryStrip
           images={[
-            { src: 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?w=500&q=80', alt: 'Candid wedding moment Maharashtra' },
-            { src: 'https://exdevx.sirv.com/3.jpg?w=500&q=80', alt: 'Candid wedding photographer Pune' },
-            { src: 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?w=500&q=80', alt: 'Candid wedding photography Mumbai' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp', alt: 'Candid wedding moment Maharashtra' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771008378/GMP08326_ukawqp.jpg', alt: 'Candid wedding photographer Pune' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp', alt: 'Candid wedding photography Mumbai' },
           ]}
           cta={{ to: '/portfolio', label: 'View Full Wedding Gallery' }}
         />

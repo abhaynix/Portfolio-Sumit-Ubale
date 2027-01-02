@@ -8,9 +8,8 @@ See [README.md](README.md) for setup and structure.
 - **Frontend:** React 19 + TypeScript, built by Vite 8 and prerendered with
   vite-react-ssg; react-router 6, TanStack Query, GSAP + ScrollTrigger, Lenis,
   plain CSS.
-- **Backend today:** Netlify Functions in `netlify/functions/` (admin and B2).
-- **Backend in progress:** `server/`, Rust (axum + SQLite), meant to replace the
-  functions on a shared 4 GB VPS. Keep its memory use and dependencies small.
+- **Backend:** `server/`, Rust (axum + SQLite + B2), on a shared 4 GB VPS. Keep
+  its memory use and dependencies small.
 
 ## Run and verify
 
@@ -32,8 +31,8 @@ cd server && cargo test   # after `npm run build` to also try `cargo run`
    error. `npm run check:data` catches it.
 3. **Never leave content at `opacity: 0`.** It must stay visible with reduced
    motion or if animation fails; reveal through `useReveal`.
-4. **Most images are currently offline** (the Sirv account is deactivated; see
-   README.md). Do not "fix" it by deleting portfolio data.
+4. **The gallery comes from the database**, not from files in the repository.
+   `public/data/portfolio.json` is only a record of the Cloudinary photos.
 5. **`server/migrations/*.sql` run on every start**, so every statement must be
    idempotent. Changing an existing table needs a versioned migration. A new
    file must also be added to `MIGRATIONS` in `server/src/db.rs`.
@@ -44,6 +43,6 @@ cd server && cargo test   # after `npm run build` to also try `cargo run`
 - Do not add dependencies for something a few lines of code can do.
 - Preserve existing URLs, canonical tags, SEO copy and design unless the task
   is explicitly about changing them.
-- Redirects and headers for the Netlify deployment go in `netlify.toml` only.
+- Redirects and headers go in `server/src/middleware/headers.rs` only.
 - Secrets are never prefixed `VITE_`.
 - Keep diffs small and comment only where the reason is not obvious.

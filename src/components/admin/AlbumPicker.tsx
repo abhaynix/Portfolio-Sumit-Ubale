@@ -14,6 +14,7 @@ export function AlbumPicker({ albums, selected, disabled, onSelect, onCreate }: 
 }) {
   const [creating, setCreating] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [visibility, setVisibility] = useState<Visibility>('public')
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -26,7 +27,8 @@ export function AlbumPicker({ albums, selected, disabled, onSelect, onCreate }: 
       slug: text('slug'),
       title: text('title'),
       category: text('category'),
-      visibility: text('visibility') as Visibility,
+      visibility,
+      ...(visibility === 'pin' ? { pin: text('pin') } : {}),
       ...(drive ? { driveDownloadUrl: drive } : {}),
       ...(form.get('expires') ? { expiresAt: Math.floor(Date.now() / 1000) + EXPIRY_SECONDS } : {}),
     })
@@ -73,12 +75,19 @@ export function AlbumPicker({ albums, selected, disabled, onSelect, onCreate }: 
           </label>
           <label className="form-label">
             Visibility
-            <select className="form-input" name="visibility" defaultValue="public">
+            <select className="form-input" value={visibility} onChange={event => setVisibility(event.target.value as Visibility)}>
               <option value="public">Public</option>
               <option value="unlisted">Unlisted</option>
+              <option value="pin">PIN protected</option>
               <option value="private">Private</option>
             </select>
           </label>
+          {visibility === 'pin' && (
+            <label className="form-label">
+              PIN (6+ characters)
+              <input className="form-input" name="pin" type="password" autoComplete="new-password" minLength={6} maxLength={64} required />
+            </label>
+          )}
           <label className="form-label album-wide">
             Google Drive full-resolution URL (optional)
             <input className="form-input" name="drive" type="url" pattern="https://.*" title="Must start with https://" />

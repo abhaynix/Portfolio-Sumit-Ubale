@@ -14,6 +14,7 @@ const PRAGMAS: &str = "
 const MIGRATIONS: &str = concat!(
     include_str!("../migrations/001_init.sql"),
     include_str!("../migrations/002_uploads.sql"),
+    include_str!("../migrations/003_drive_files.sql"),
 );
 
 /// Opens the database at `path`, creating it and its directory if needed.
@@ -58,7 +59,7 @@ mod tests {
 
         assert_eq!(
             names(&conn, "table"),
-            ["albums", "jobs", "media", "uploads"]
+            ["albums", "drive_files", "jobs", "media", "uploads"]
         );
         assert_eq!(
             names(&conn, "index"),

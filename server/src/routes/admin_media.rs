@@ -7,7 +7,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::{delete, get, patch, post},
 };
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -18,6 +18,7 @@ use crate::{
     AppState,
     b2::{self, B2, B2Error},
     cloudflare::purge_portfolio_cache,
+    media,
 };
 
 /// 10 GiB, and the point (8 GiB) from which the admin panel should warn.
@@ -34,13 +35,13 @@ const RESERVATION_SECS: i64 = 3600;
 /// Expired uploads cleaned up per presign request.
 const SWEEP_BATCH: u32 = 50;
 
-/// How long the preview URLs in a media listing work.
-const PREVIEW_URL_SECS: u64 = 3600;
+const PIN_LENGTH: std::ops::RangeInclusive<usize> = 6..=64;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/albums", post(create_album).get(list_albums))
-        .route("/albums/{id}", delete(delete_album))
+        .route("/albums/{id}", patch(update_album).delete(delete_album))
+        .route("/media/embed", post(add_embed))
         .route("/media", get(list_media))
         .route("/media/presign", post(presign))
         .route("/media/commit", post(commit))
@@ -48,22 +49,26 @@ pub fn router() -> Router<AppState> {
         .route("/storage", get(storage))
 }
 
-struct ApiError(StatusCode, String);
+pub struct ApiError(StatusCode, String);
 
 impl ApiError {
-    fn new(status: StatusCode, message: impl Into<String>) -> Self {
+    pub fn message(&self) -> &str {
+        &self.1
+    }
+
+    pub fn new(status: StatusCode, message: impl Into<String>) -> Self {
         Self(status, message.into())
     }
 
-    fn bad_request(message: impl Into<String>) -> Self {
+    pub fn bad_request(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, message)
     }
 
-    fn not_found(what: &str) -> Self {
+    pub fn not_found(what: &str) -> Self {
         Self::new(StatusCode::NOT_FOUND, format!("{what} not found"))
     }
 
-    fn internal(error: impl std::fmt::Display) -> Self {
+    pub fn internal(error: impl std::fmt::Display) -> Self {
         tracing::error!("{error}");
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
     }
@@ -82,10 +87,10 @@ impl From<B2Error> for ApiError {
     }
 }
 
-type ApiResult<T> = Result<T, ApiError>;
+pub type ApiResult<T> = Result<T, ApiError>;
 
 /// Runs SQLite work off the async workers.
-async fn with_db<T: Send + 'static>(
+pub async fn with_db<T: Send + 'static>(
     state: &AppState,
     work: impl FnOnce(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
 ) -> ApiResult<T> {
@@ -118,6 +123,8 @@ struct NewAlbum {
     drive_download_url: Option<String>,
     #[serde(alias = "expires_at")]
     expires_at: Option<i64>,
+    /// Required when visibility is `pin`.
+    pin: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -163,10 +170,9 @@ async fn create_album(
     if new.title.trim().is_empty() || new.category.trim().is_empty() {
         return Err(ApiError::bad_request("title and category are required"));
     }
-    if !matches!(visibility.as_str(), "public" | "unlisted" | "private") {
-        return Err(ApiError::bad_request(
-            "visibility must be public, unlisted or private",
-        ));
+    check_visibility(&visibility)?;
+    if visibility == "pin" && new.pin.is_none() {
+        return Err(ApiError::bad_request("a PIN album needs a pin"));
     }
     if new
         .drive_download_url
@@ -175,6 +181,10 @@ async fn create_album(
     {
         return Err(ApiError::bad_request("driveDownloadUrl must be https"));
     }
+    let pin_hash = match new.pin {
+        Some(pin) => Some(hash_pin(&state, pin).await?),
+        None => None,
+    };
 
     let album = Album {
         id: Uuid::new_v4().to_string(),
@@ -191,8 +201,9 @@ async fn create_album(
     let (album, inserted) = with_db(&state, move |conn| {
         let inserted = conn.execute(
             "INSERT INTO albums (id, slug, title, category, visibility,
-                                 drive_download_url, expires_at, sort_order, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                                 drive_download_url, expires_at, sort_order, created_at,
+                                 pin_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
              ON CONFLICT (slug) DO NOTHING",
             params![
                 album.id,
@@ -203,7 +214,8 @@ async fn create_album(
                 album.drive_download_url,
                 album.expires_at,
                 album.sort_order,
-                album.created_at
+                album.created_at,
+                pin_hash
             ],
         )?;
         Ok((album, inserted))
@@ -213,8 +225,105 @@ async fn create_album(
     if inserted == 0 {
         return Err(ApiError::new(StatusCode::CONFLICT, "slug already exists"));
     }
-    purge_portfolio_cache(state.cloudflare.clone(), &album.slug);
+    purge_portfolio_cache(state.cloudflare.clone());
     Ok((StatusCode::CREATED, Json(album)))
+}
+
+fn check_visibility(visibility: &str) -> ApiResult<()> {
+    if matches!(visibility, "public" | "unlisted" | "pin" | "private") {
+        Ok(())
+    } else {
+        Err(ApiError::bad_request(
+            "visibility must be public, unlisted, pin or private",
+        ))
+    }
+}
+
+async fn hash_pin(state: &AppState, pin: String) -> ApiResult<String> {
+    if !PIN_LENGTH.contains(&pin.chars().count()) {
+        return Err(ApiError::bad_request("the PIN must be 6 to 64 characters"));
+    }
+    state
+        .auth
+        .hash_secret(pin)
+        .await
+        .ok_or_else(|| ApiError::internal("could not hash the PIN"))
+}
+
+/// Only the fields present are changed.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AlbumChange {
+    visibility: Option<String>,
+    pin: Option<String>,
+    /// Empty removes the link.
+    drive_download_url: Option<String>,
+    /// Counted from now; 0 removes the expiry.
+    expires_in_days: Option<u32>,
+}
+
+async fn update_album(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(change): Json<AlbumChange>,
+) -> ApiResult<Json<Album>> {
+    if let Some(visibility) = &change.visibility {
+        check_visibility(visibility)?;
+    }
+    if change
+        .drive_download_url
+        .as_deref()
+        .is_some_and(|url| !url.is_empty() && !url.starts_with("https://"))
+    {
+        return Err(ApiError::bad_request("driveDownloadUrl must be https"));
+    }
+    let pin_hash = match change.pin {
+        Some(pin) => Some(hash_pin(&state, pin).await?),
+        None => None,
+    };
+    let expires = change
+        .expires_in_days
+        .map(|days| (days > 0).then(|| Utc::now().timestamp() + i64::from(days) * 86_400));
+
+    let (album, missing_pin) = with_db(&state, move |conn| {
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE albums SET
+                 visibility = COALESCE(?2, visibility),
+                 pin_hash = COALESCE(?3, pin_hash),
+                 drive_download_url = CASE WHEN ?4 IS NULL THEN drive_download_url
+                                           ELSE NULLIF(?4, '') END
+             WHERE id = ?1",
+            params![id, change.visibility, pin_hash, change.drive_download_url],
+        )?;
+        if let Some(expires_at) = expires {
+            tx.execute(
+                "UPDATE albums SET expires_at = ?2 WHERE id = ?1",
+                params![id, expires_at],
+            )?;
+        }
+        let missing_pin = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM albums
+                            WHERE id = ?1 AND visibility = 'pin' AND pin_hash IS NULL)",
+            [&id],
+            |row| row.get::<_, bool>(0),
+        )?;
+        let album = tx
+            .query_row("SELECT * FROM albums WHERE id = ?1", [&id], Album::from_row)
+            .optional()?;
+        // Dropped without committing, the change is rolled back.
+        if !missing_pin {
+            tx.commit()?;
+        }
+        Ok((album, missing_pin))
+    })
+    .await?;
+    let album = album.ok_or_else(|| ApiError::not_found("album"))?;
+    if missing_pin {
+        return Err(ApiError::bad_request("a PIN album needs a pin"));
+    }
+    purge_portfolio_cache(state.cloudflare.clone());
+    Ok(Json(album))
 }
 
 async fn list_albums(State(state): State<AppState>) -> ApiResult<Json<Vec<Album>>> {
@@ -232,18 +341,18 @@ async fn delete_album(
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
     let album_id = id.clone();
-    let (slug, keys) = with_db(&state, move |conn| {
+    let keys = with_db(&state, move |conn| {
         let tx = conn.transaction()?;
-        let slug: Option<String> = tx
+        let exists = tx
             .query_row(
-                "SELECT slug FROM albums WHERE id = ?1",
+                "SELECT 1 FROM albums WHERE id = ?1",
                 [&album_id],
-                |row| row.get(0),
+                |_| Ok(()),
             )
             .optional()?;
-        let Some(slug) = slug else {
+        if exists.is_none() {
             return Ok(None);
-        };
+        }
         // Detach pending uploads so none can be committed from here on. The
         // sweep removes their objects once their URLs have expired.
         tx.execute(
@@ -252,13 +361,14 @@ async fn delete_album(
         )?;
         let keys = tx
             .prepare(
-                "SELECT thumb_key FROM media WHERE album_id = ?1
-                 UNION ALL SELECT display_key FROM media WHERE album_id = ?1",
+                "SELECT thumb_key FROM media WHERE album_id = ?1 AND thumb_key != ''
+                 UNION ALL
+                 SELECT display_key FROM media WHERE album_id = ?1 AND display_key != ''",
             )?
             .query_map([&album_id], |row| row.get(0))?
             .collect::<rusqlite::Result<Vec<String>>>()?;
         tx.commit()?;
-        Ok(Some((slug, keys)))
+        Ok(Some(keys))
     })
     .await?
     .ok_or_else(|| ApiError::not_found("album"))?;
@@ -271,7 +381,7 @@ async fn delete_album(
         conn.execute("DELETE FROM albums WHERE id = ?1", [&id])
     })
     .await?;
-    purge_portfolio_cache(state.cloudflare.clone(), &slug);
+    purge_portfolio_cache(state.cloudflare.clone());
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -369,7 +479,7 @@ fn signed_upload(
 
 /// Removes abandoned uploads from B2, then forgets them. A failure leaves the
 /// rows in place, still counted against the quota, to be retried later.
-async fn sweep_expired_uploads(state: &AppState, b2: &B2) -> ApiResult<()> {
+pub async fn sweep_expired_uploads(state: &AppState, b2: &B2) -> ApiResult<()> {
     let now = Utc::now().timestamp();
     let expired: Vec<(String, String, String)> = with_db(state, move |conn| {
         conn.prepare(
@@ -593,21 +703,15 @@ async fn commit(
         if inserted == 1 {
             tx.execute("DELETE FROM uploads WHERE id = ?1", [&media_id])?;
         }
-        let slug: Option<String> = tx
-            .query_row(
-                "SELECT a.slug FROM media m JOIN albums a ON a.id = m.album_id
-                 WHERE m.id = ?1",
-                [&media_id],
-                |row| row.get(0),
-            )
-            .optional()?;
         tx.commit()?;
-        Ok(slug.filter(|_| inserted == 1))
+        Ok(inserted)
     })
     .await?;
 
-    let slug = inserted.ok_or_else(unknown)?;
-    purge_portfolio_cache(state.cloudflare.clone(), &slug);
+    if inserted == 0 {
+        return Err(unknown());
+    }
+    purge_portfolio_cache(state.cloudflare.clone());
     Ok((
         StatusCode::CREATED,
         Json(Committed {
@@ -617,30 +721,127 @@ async fn commit(
     ))
 }
 
-async fn delete_media(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> ApiResult<StatusCode> {
+/// Removes one item: objects first, so a failure can be retried.
+pub async fn remove_media(state: &AppState, id: String) -> ApiResult<()> {
     let media_id = id.clone();
-    let (keys, slug): ([String; 2], String) = with_db(&state, move |conn| {
+    let keys: [String; 2] = with_db(state, move |conn| {
         conn.query_row(
-            "SELECT m.thumb_key, m.display_key, a.slug
-             FROM media m JOIN albums a ON a.id = m.album_id WHERE m.id = ?1",
+            "SELECT thumb_key, display_key FROM media WHERE id = ?1",
             [media_id],
-            |row| Ok(([row.get(0)?, row.get(1)?], row.get(2)?)),
+            |row| Ok([row.get(0)?, row.get(1)?]),
         )
         .optional()
     })
     .await?
     .ok_or_else(|| ApiError::not_found("media"))?;
 
-    storage_client(&state)?.delete_objects(&keys).await?;
-    with_db(&state, move |conn| {
+    // An embed has nothing stored.
+    let keys: Vec<String> = keys.into_iter().filter(|key| !key.is_empty()).collect();
+    if !keys.is_empty() {
+        storage_client(state)?.delete_objects(&keys).await?;
+    }
+    with_db(state, move |conn| {
         conn.execute("DELETE FROM media WHERE id = ?1", [id])
     })
     .await?;
-    purge_portfolio_cache(state.cloudflare.clone(), &slug);
+    purge_portfolio_cache(state.cloudflare.clone());
+    Ok(())
+}
+
+async fn delete_media(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    remove_media(&state, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The player URL for a YouTube or Vimeo link, or `None` for anything else.
+fn embed_url(link: &str) -> Option<String> {
+    let url = reqwest::Url::parse(link).ok()?;
+    if url.scheme() != "https" {
+        return None;
+    }
+    let path: Vec<&str> = url
+        .path_segments()?
+        .filter(|part| !part.is_empty())
+        .collect();
+    let query = |name: &str| {
+        url.query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into_owned())
+    };
+    let id_like = |id: &str| {
+        !id.is_empty()
+            && id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
+    let number = |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit());
+    let youtube =
+        |id: String| id_like(&id).then(|| format!("https://www.youtube-nocookie.com/embed/{id}"));
+    // An unlisted Vimeo video also needs its hash.
+    let vimeo = |id: &str, hash: Option<String>| {
+        if !number(id) {
+            return None;
+        }
+        let base = format!("https://player.vimeo.com/video/{id}");
+        match hash {
+            Some(hash) if id_like(&hash) => Some(format!("{base}?h={hash}")),
+            Some(_) => None,
+            None => Some(base),
+        }
+    };
+    match (url.host_str()?.trim_start_matches("www."), path.as_slice()) {
+        ("youtu.be", [id]) => youtube((*id).to_owned()),
+        ("youtube.com" | "m.youtube.com", ["watch"]) => youtube(query("v")?),
+        ("youtube.com" | "youtube-nocookie.com", ["embed" | "shorts", id]) => {
+            youtube((*id).to_owned())
+        }
+        ("vimeo.com", [id]) => vimeo(id, query("h")),
+        ("vimeo.com", [id, hash]) => vimeo(id, Some((*hash).to_owned())),
+        ("player.vimeo.com", ["video", id]) => vimeo(id, query("h")),
+        _ => None,
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NewEmbed {
+    album_id: String,
+    url: String,
+    alt: String,
+}
+
+async fn add_embed(
+    State(state): State<AppState>,
+    Json(new): Json<NewEmbed>,
+) -> ApiResult<StatusCode> {
+    let embed = embed_url(new.url.trim())
+        .ok_or_else(|| ApiError::bad_request("use an https YouTube or Vimeo link"))?;
+    if new.alt.trim().is_empty() || new.alt.len() > 500 {
+        return Err(ApiError::bad_request("alt is required, up to 500 bytes"));
+    }
+    let inserted = with_db(&state, move |conn| {
+        conn.execute(
+            "INSERT INTO media (id, album_id, kind, thumb_key, display_key, aspect_ratio,
+                                alt, video_embed_url, created_at)
+             SELECT ?1, id, 'video', '', '', '16/9', ?3, ?4, ?5 FROM albums WHERE id = ?2",
+            params![
+                Uuid::new_v4().to_string(),
+                new.album_id,
+                new.alt,
+                embed,
+                Utc::now().timestamp()
+            ],
+        )
+    })
+    .await?;
+    if inserted == 0 {
+        return Err(ApiError::not_found("album"));
+    }
+    purge_portfolio_cache(state.cloudflare.clone());
+    Ok(StatusCode::CREATED)
 }
 
 #[derive(Serialize)]
@@ -651,16 +852,17 @@ struct Media {
     kind: String,
     thumb_url: String,
     display_url: String,
+    embed_url: Option<String>,
     bytes_stored: i64,
     alt: String,
     created_at: i64,
 }
 
 async fn list_media(State(state): State<AppState>) -> ApiResult<Json<Vec<Media>>> {
-    let b2 = storage_client(&state)?;
-    let mut media: Vec<Media> = with_db(&state, |conn| {
+    let cdn = state.media_cdn.clone();
+    let listed = with_db(&state, move |conn| {
         conn.prepare(
-            "SELECT m.id, a.slug, m.kind, m.thumb_key, m.display_key,
+            "SELECT m.id, a.slug, m.kind, m.thumb_key, m.display_key, m.video_embed_url,
                     m.bytes_stored, m.alt, m.created_at
              FROM media m JOIN albums a ON a.id = m.album_id
              ORDER BY m.created_at DESC",
@@ -670,22 +872,18 @@ async fn list_media(State(state): State<AppState>) -> ApiResult<Json<Vec<Media>>
                 id: row.get(0)?,
                 album_slug: row.get(1)?,
                 kind: row.get(2)?,
-                // Keys here, signed below.
-                thumb_url: row.get(3)?,
-                display_url: row.get(4)?,
-                bytes_stored: row.get(5)?,
-                alt: row.get(6)?,
-                created_at: row.get(7)?,
+                thumb_url: media::url(&cdn, &row.get::<_, String>(3)?),
+                display_url: media::url(&cdn, &row.get::<_, String>(4)?),
+                embed_url: row.get(5)?,
+                bytes_stored: row.get(6)?,
+                alt: row.get(7)?,
+                created_at: row.get(8)?,
             })
         })?
         .collect()
     })
     .await?;
-    for item in &mut media {
-        item.thumb_url = b2.presign_get(&item.thumb_url, PREVIEW_URL_SECS);
-        item.display_url = b2.presign_get(&item.display_url, PREVIEW_URL_SECS);
-    }
-    Ok(Json(media))
+    Ok(Json(listed))
 }
 
 // ---------------------------------------------------------------- storage

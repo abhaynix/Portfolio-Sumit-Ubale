@@ -6,8 +6,8 @@ export interface SeoProps {
   title: string
   description: string
   keywords?: string
-  /** Absolute canonical URL, e.g. `https://supf.in/portfolio`. */
-  canonical: string
+  /** Absolute canonical URL, e.g. `https://supf.in/portfolio`. Private pages have none. */
+  canonical?: string
   ogTitle?: string
   ogDescription?: string
   ogImage?: string
@@ -63,7 +63,7 @@ export function Seo({
       <meta name="description" content={description} />
       {keywords ? <meta name="keywords" content={keywords} /> : null}
       <meta name="author" content={SITE.author} />
-      <link rel="canonical" href={canonical} />
+      {canonical ? <link rel="canonical" href={canonical} /> : null}
       <meta name="robots" content={robots} />
 
       {geoPlacename ? <meta name="geo.region" content={SITE.geo.region} /> : null}
@@ -74,7 +74,7 @@ export function Seo({
       <meta property="og:title" content={ogTitle} />
       <meta property="og:description" content={ogDescription} />
       <meta property="og:image" content={ogImage} />
-      <meta property="og:url" content={canonical} />
+      {canonical ? <meta property="og:url" content={canonical} /> : null}
       <meta property="og:type" content={ogType} />
       <meta property="og:site_name" content={SITE.name} />
 

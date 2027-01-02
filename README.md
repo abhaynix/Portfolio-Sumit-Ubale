@@ -7,8 +7,7 @@ candid photography in Shrigonda, Ahilyanagar and across Maharashtra.
 
 A React 19 single-page app built with Vite 8 and prerendered to static HTML by
 vite-react-ssg, with GSAP + ScrollTrigger for motion and Lenis for smooth
-scrolling. A small Rust server in `server/` is being built to replace the
-Netlify Functions.
+scrolling. A small Rust server in `server/` serves the site and its API from a VPS.
 
 ---
 
@@ -29,257 +28,77 @@ npm run dev
 | `npm run build` | typecheck, then prerender every route into `dist/` |
 | `npm run preview` | preview the built site |
 | `npm run lint` | oxlint |
-| `npm run check:data` | verify filter chips and portfolio data agree |
+| `npm run check:data` | check the gallery API shape and that no dead CDN URL remains |
 
 ---
 
-## Rust server
 
-Needs current stable Rust and a C compiler (SQLite is compiled in).
+## Server (`server/`)
 
 ```bash
 npm run build              # at the repository root
 cd server
 cargo run --release        # http://127.0.0.1:8080
-cargo test
+cargo test                 # needs libvips-tools
 ```
 
-It does three things:
+Settings are listed in `.env.example`. Drive sync also needs `rclone`.
 
-- `GET /api/health` returns `{"status":"ok","db":"connected"}`, or `503` if
-  SQLite cannot be queried.
-- Serves `dist/`. Files under `/assets/` that exist are cached as immutable and
-  HTML is revalidated. Unknown routes get `404.html` with a 404 status if the
-  build has one, and otherwise `index.html`.
-- Manages albums and media under `/api/admin`, stored in SQLite and B2.
-
-On startup it opens the SQLite database (WAL mode) and creates the `albums`,
-`media`, `jobs` and `uploads` tables if they are missing. It runs two worker threads and shuts down cleanly on SIGINT or SIGTERM.
-
-Settings come from the environment or a `.env` file (see `.env.example`):
-
-| Variable | Default |
+| Path | Purpose |
 | --- | --- |
-| `PORT` | `8080` |
-| `HOST` | `127.0.0.1` |
-| `DB_PATH` | `./data/portfolio.db` |
-| `STATIC_DIR` | `../dist` |
-| `RUST_LOG` | `info,tower_http=info` |
-| `B2_ENDPOINT`, `B2_REGION`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APP_KEY` | none; without them the routes that need B2 answer `503` |
-| `B2_SOFT_LIMIT_BYTES` | `9500000000` |
-| `AUTH_MODE` | none; `/api/admin` answers `503` |
-| `ADMIN_PASSWORD_HASH`, `SESSION_SECRET` | none; required by `password` mode |
-| `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | none; required by `cloudflare_access` mode |
-| `TRUST_CF_PROXY` | `false` |
-| `CF_ZONE_ID`, `CF_API_TOKEN` | none; the edge cache is not purged |
+| `GET /api/portfolio` | public albums by category; optional `category`, `cursor`, `limit` |
+| `GET /api/share/:slug`, `POST …/unlock` | unlisted and PIN client galleries |
+| `/api/admin/*` | albums (`PATCH` to edit), uploads, embeds, storage, Drive sync |
+| `GET /api/health` | database check |
 
-### Admin sign-in
+Admin sign-in is a password with an 8-hour cookie, or Cloudflare Access. Five
+wrong passwords or PINs from one address in 15 minutes get `429`.
 
-Every `/api/admin` route except login and logout needs it. A mode that is named
-but incompletely configured stops the server from starting.
+`/admin` resizes photos in the browser to 400px and 1600px WebP and uploads them
+to B2; this needs Chrome, Edge or Firefox. Originals are not stored. Videos may
+be up to 20 MB; longer films are added as YouTube or Vimeo links.
 
-- `password`: `POST /api/admin/login` with JSON `{"password": "..."}` sets an
-  8-hour `sup_admin` cookie. Five failures from one address in 15 minutes get
-  `429` with `Retry-After`. The count is kept in memory, and behind a proxy
-  without `TRUST_CF_PROXY` all clients share it.
-- `cloudflare_access`: requests need a valid `Cf-Access-Jwt-Assertion` header,
-  which Cloudflare adds for an application protecting `/api/admin`.
+Redirects and security headers are in `server/src/middleware/headers.rs`.
 
-Creating or deleting an album, committing media and deleting media purge
-`https://supf.in/api/portfolio` and
-`https://supf.in/api/portfolio/albums/{slug}` from Cloudflare, by exact URL.
+For local development run `cargo run` in `server/` and `npm run dev`; Vite
+proxies `/api`.
 
-### Admin API
+## Deployment
 
-| Endpoint | Purpose |
-| --- | --- |
-| `POST /api/admin/albums` | create: `slug`, `title`, `category`, optional `visibility` (`public`, `unlisted`, `private`), `driveDownloadUrl`, `expiresAt` |
-| `GET /api/admin/albums` | list |
-| `DELETE /api/admin/albums/:id` | delete the album, its media and their objects |
-| `POST /api/admin/media/presign` | `albumId`, `kind` (`image` or `video`), `thumbBytes`, `displayBytes`, `aspectRatio`, `alt` -> two upload URLs |
-| `POST /api/admin/media/commit` | `albumId`, `thumbKey`, `displayKey` -> records the uploaded media |
-| `GET /api/admin/media` | list, with preview URLs that last an hour |
-| `DELETE /api/admin/media/:id` | delete both objects and the record |
-| `GET /api/admin/storage` | bytes used against the soft limit and the 10 GB free tier |
-
-Uploading takes three steps: presign, `PUT` each file to its URL with the
-returned `headers`, then commit. The URLs last 10 minutes. Files default to
-`.webp` (`.mp4` for a video display file); `thumbExt` and `displayExt` choose
-`webp`, `avif`, `jpg`, `jpeg`, `mp4` or `webm`.
-
-A presigned upload counts towards the soft limit until it is committed or, after
-an hour, removed by a later presign. Past the limit, presign answers `507`. The
-count covers only what this server recorded, not other files in the bucket.
-
-### B2 setup for the server
-
-The application key needs to read, write and delete files in the bucket.
-
-- **Lifecycle rule (required):** set the bucket to *Keep only the last version*.
-  A delete through the S3 API only hides a file, and hidden files still use
-  storage.
-- **CORS:** browser uploads need an S3 rule allowing `s3_put` from your origin
-  with the `content-type` and `cache-control` headers. A bucket's rules are
-  replaced as a whole, so keep any other rules you need in the same list.
-
-**Not ready to replace Netlify yet.** The server has none of the redirects or
-security headers in `netlify.toml`.
-
----
-
-## ⚠️ Known issue: most gallery images are offline
-
-The Sirv CDN account (`exdevx.sirv.com`) that hosts most of the portfolio is
-**deactivated** — those URLs return HTTP 403 ("Account deactivated").
-
-| Host | Status | Images |
-|---|---|---|
-| Cloudinary | working | 231 (Pre-Wedding) |
-| Sirv | **dead** | 905 (everything else) |
-
-So the **Pre-Wedding** category displays normally; the other categories render
-a neutral "Image unavailable" placeholder. The site itself works — the images
-are simply not being served.
-
-Fixing it needs one of:
-
-1. reactivating the Sirv account, or
-2. re-uploading the originals (Cloudinary already hosts part of the library)
-   and updating the `src` values in `public/data/portfolio.json`.
-
-The original image files are not stored in this repository.
+Pushes to `main` are checked by GitHub Actions and published as
+`ghcr.io/abhaynix/portfolio-sumit-ubale`, run with `docker-compose.yml`. Setup,
+backups and the cutover steps are in
+[docs/CLOUDFLARE_B2_SETUP.md](docs/CLOUDFLARE_B2_SETUP.md).
 
 ---
 
 ## Project structure
 
 ```
-src/
-  App.tsx               Route table (/admin sits outside the site Layout)
-  Layout.tsx            Shared navigation, footer and providers
-  routes/               One component per page
-  components/           admin, contact, gallery, home, landing, layout, whatsapp
-  hooks/                Data, lightbox, filtering and reveal hooks
-  lib/                  Site constants, categories, SEO, GSAP and B2 client
-  styles/               Plain CSS
-public/
-  data/portfolio.json   Gallery media and categories
-  data/services.json    Service page content
-netlify/functions/      Admin and B2 endpoints
-server/                 Rust server (axum + SQLite)
+src/                    React site and admin panel
+public/                 Static files; data/services.json drives /service/:slug
+server/                 Rust server (axum + SQLite + B2)
 tests/                  Node checks
-netlify.toml            Build, redirects and headers
+Dockerfile              Site and server in one image
+docker-compose.yml      Production service
 ```
-
----
 
 ## Editing content
 
-### Adding photos
+Photos and films are managed in `/admin` or synced from Google Drive. A new
+category needs an album with that category and, to get a filter chip, the slug
+in `src/lib/categories.ts`.
 
-Edit `public/data/portfolio.json` under `portfolio.images.<category>`:
+Edit `public/data/services.json` for service pages; it is read at build time.
 
-```jsonc
-{
-  "id": 12,
-  "title": "Wedding Session",
-  "type": "image",                      // "image" or "video"
-  "src": "https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v.../photo.jpg",
-  "alt": "Candid wedding photograph by Sumit Ubale in Shrigonda",
-  "aspectRatio": "3/4"
-}
-```
-
-Then run `npm run check:data`.
-
-**`alt` text matters** — it is real SEO copy on a photography site, so describe
-the photograph and the location rather than writing "image1".
-
-### Adding a category
-
-These must line up, or the category renders an empty grid:
-
-1. a key under `portfolio.images` — the key **is** the category slug,
-2. an entry in `portfolio.categories` with the same `id`,
-3. the slug in the chip lists and labels in `src/lib/categories.ts`.
-
-### Services
-
-Edit `public/data/services.json`. It is imported at build time and each service
-is prerendered at `/service/<slug>`, so rebuild after changing it.
-
----
-
-## How it works
-
-- **Galleries** fetch `/data/portfolio.json` once, then filter in memory.
-  `/gallery?category=<slug>` makes a view shareable.
-- **Lightbox** supports keyboard navigation and touch swipe.
-- **Motion** reveals go through `src/hooks/useReveal.ts`. With
-  `prefers-reduced-motion: reduce`, content renders without movement.
-
----
-
-## Deployment
-
-`netlify.toml` builds with `npm run build`, publishes `dist/` and holds the
-redirects and security headers. The Rust server is not deployed yet.
-
-### Before deploying
-
-- [ ] `npm run build` and `npm run check:data` pass
-- [ ] New pages added to `public/sitemap.xml`
-- [ ] Canonical + `og:url` use `https://supf.in`
-- [ ] New images have meaningful `alt` text
-- [ ] Checked at mobile width and with reduced motion enabled
-
----
+Motion reveals go through `src/hooks/useReveal.ts`, and content stays visible
+with `prefers-reduced-motion: reduce`.
 
 ## Contact form
 
 Submissions go to [FormSubmit](https://formsubmit.co) via its AJAX endpoint.
 The browser posts to it directly, so the destination address is visible in the
 client source.
-
----
-
-## Admin panel (Backblaze B2)
-
-`/admin` is a single-admin panel: pick or create an album, upload photos and
-short videos, preview and delete them, and watch storage use. It talks to the
-Rust server's `/api/admin` (see above) and is `noindex, nofollow`.
-
-Photos are resized in the browser to a 400px and a 1600px WebP, which are
-uploaded straight to B2; originals are not stored. This needs a browser that can
-encode WebP (Chrome, Edge or Firefox). Videos are stored as they are, up to
-20 MB, with a poster frame taken in the browser.
-
-> **The panel needs the Rust server on the same origin.** A Netlify-only
-> deployment has no `/api/admin`, so `/admin` does not work there.
-
-For local development run the server and Vite side by side; Vite proxies `/api`:
-
-```bash
-cd server && cargo run     # with AUTH_MODE and the B2_* variables set
-npm run dev
-```
-
-The bucket stays private and needs a CORS rule for the upload:
-
-```bash
-b2 bucket update <bucket-name> allPrivate --cors-rules '[{
-  "corsRuleName": "adminUpload",
-  "allowedOrigins": ["https://supf.in"],
-  "allowedOperations": ["s3_put"],
-  "allowedHeaders": ["content-type", "cache-control"],
-  "maxAgeSeconds": 3600
-}]'
-```
-
-Add your localhost origin to `allowedOrigins` while testing.
-
-The old functions in `netlify/functions/` are still in the repository but the
-panel no longer calls them.
 
 ---
 

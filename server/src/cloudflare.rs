@@ -55,21 +55,15 @@ impl Cloudflare {
     }
 }
 
-/// The URL under which one album's data is cached.
-fn album_url(slug: &str) -> String {
-    format!("{PORTFOLIO_URL}/albums/{slug}")
-}
-
-/// Purges the portfolio and the changed album in the background. Failures are
-/// logged: the change itself has already been saved.
-pub fn purge_portfolio_cache(cloudflare: Option<Arc<Cloudflare>>, slug: &str) {
+/// Purges the portfolio in the background. Failures are logged: the change
+/// itself has already been saved.
+pub fn purge_portfolio_cache(cloudflare: Option<Arc<Cloudflare>>) {
     let Some(cloudflare) = cloudflare else {
         tracing::warn!("CF_ZONE_ID or CF_API_TOKEN is unset: edge cache not purged");
         return;
     };
-    let files = [PORTFOLIO_URL.to_owned(), album_url(slug)];
     tokio::spawn(async move {
-        if let Err(error) = cloudflare.purge(&files).await {
+        if let Err(error) = cloudflare.purge(&[PORTFOLIO_URL.to_owned()]).await {
             tracing::warn!("edge cache purge failed: {error}");
         }
     });

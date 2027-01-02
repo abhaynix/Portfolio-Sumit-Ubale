@@ -1,7 +1,6 @@
 /**
- * Typed models for public/data/portfolio.json and public/data/services.json.
- * Inferred from the actual files — the JSON schema is developer-maintained and
- * must not change, so these types follow it rather than the other way round.
+ * Typed models for GET /api/portfolio (server/src/routes/public_portfolio.rs)
+ * and public/data/services.json.
  */
 
 export type MediaType = 'image' | 'video'
@@ -14,25 +13,18 @@ export interface PortfolioCategory {
 }
 
 export interface PortfolioImage {
-  id: number
+  id: string
   title: string
   type: MediaType
+  /** The display image or video, or the embed URL. */
   src: string
+  thumbSrc: string
+  displaySrc: string
+  /** A YouTube or Vimeo player URL; such a video has no stored files. */
+  embedUrl?: string
   alt: string
   /** CSS aspect-ratio string, e.g. "3/4" or "16/9". */
   aspectRatio: string
-}
-
-export interface AboutInfo {
-  name: string
-  tagline: string
-  bio: string
-  image: string
-  social: {
-    instagram: string
-    email: string
-    phone: string
-  }
 }
 
 export interface PortfolioData {
@@ -40,7 +32,7 @@ export interface PortfolioData {
     categories: PortfolioCategory[]
     images: Record<string, PortfolioImage[]>
   }
-  about: AboutInfo
+  nextCursor: string | null
 }
 
 /** A portfolio image with the category key it was found under attached. */
@@ -51,6 +43,8 @@ export interface GalleryItem extends PortfolioImage {
 /** Anything the lightbox can display. */
 export interface LightboxItem {
   src: string
+  thumbSrc?: string
+  embedUrl?: string
   type: MediaType
   title?: string
   alt?: string

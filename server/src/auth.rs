@@ -9,7 +9,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use argon2::{Argon2, PasswordHash, PasswordVerifier};
+use argon2::{
+    Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
+    password_hash::{SaltString, rand_core::OsRng},
+};
 use axum::{
     Json, Router,
     extract::{ConnectInfo, DefaultBodyLimit, Request, State},
@@ -50,6 +53,9 @@ pub struct Auth {
     trust_cf_proxy: bool,
     limiter: Limiter,
     hashing: Semaphore,
+    /// Signs client gallery cookies, whichever admin mode is used.
+    share_secret: Option<Vec<u8>>,
+    pub share_limiter: Limiter,
 }
 
 enum Mode {
@@ -69,7 +75,81 @@ impl Auth {
             trust_cf_proxy,
             limiter: Limiter::default(),
             hashing: Semaphore::new(MAX_PARALLEL_HASHES),
+            share_secret: None,
+            share_limiter: Limiter::default(),
         }
+    }
+
+    #[cfg(test)]
+    pub fn with_share_secret(secret: &[u8]) -> Self {
+        let mut auth = Self::disabled();
+        auth.share_secret = Some(secret.to_vec());
+        auth
+    }
+
+    pub fn can_share(&self) -> bool {
+        self.share_secret.is_some()
+    }
+
+    fn share_mac(&self, album: &str, pin_hash: &str, expires: &str) -> Option<Hmac<Sha256>> {
+        let mut mac = Hmac::<Sha256>::new_from_slice(self.share_secret.as_deref()?).ok()?;
+        for part in ["share", album, pin_hash, expires] {
+            mac.update(part.as_bytes());
+            mac.update(b"\0");
+        }
+        Some(mac)
+    }
+
+    /// A cookie value for one album. Changing the PIN invalidates it.
+    pub fn share_token(&self, album: &str, pin_hash: &str, expires: i64) -> Option<String> {
+        let expires = expires.to_string();
+        let tag = self
+            .share_mac(album, pin_hash, &expires)?
+            .finalize()
+            .into_bytes();
+        Some(format!("{expires}.{}", URL_SAFE_NO_PAD.encode(tag)))
+    }
+
+    pub fn valid_share(&self, value: &str, album: &str, pin_hash: &str) -> bool {
+        let Some((expires, tag)) = value.split_once('.') else {
+            return false;
+        };
+        let Ok(tag) = URL_SAFE_NO_PAD.decode(tag) else {
+            return false;
+        };
+        self.share_mac(album, pin_hash, expires)
+            .is_some_and(|mac| mac.verify_slice(&tag).is_ok())
+            && expires
+                .parse::<i64>()
+                .is_ok_and(|expires| expires > Utc::now().timestamp())
+    }
+
+    /// Checks a password or PIN against its Argon2 hash, a few at a time.
+    pub async fn verify_secret(&self, hash: String, secret: String) -> bool {
+        let Ok(_permit) = self.hashing.acquire().await else {
+            return false;
+        };
+        tokio::task::spawn_blocking(move || {
+            PasswordHash::new(&hash).is_ok_and(|parsed| {
+                Argon2::default()
+                    .verify_password(secret.as_bytes(), &parsed)
+                    .is_ok()
+            })
+        })
+        .await
+        .unwrap_or(false)
+    }
+
+    pub async fn hash_secret(&self, secret: String) -> Option<String> {
+        let _permit = self.hashing.acquire().await.ok()?;
+        tokio::task::spawn_blocking(move || {
+            Argon2::default()
+                .hash_password(secret.as_bytes(), &SaltString::generate(&mut OsRng))
+                .ok()
+                .map(|hash| hash.to_string())
+        })
+        .await
+        .ok()?
     }
 
     #[cfg(test)]
@@ -118,14 +198,23 @@ impl Auth {
                 ));
             }
         };
-        Ok(Self::with_mode(mode, trust_cf_proxy))
+        let mut auth = Self::with_mode(mode, trust_cf_proxy);
+        if let Some(secret) = optional("SESSION_SECRET") {
+            if secret.len() < MIN_SECRET_BYTES {
+                return Err(format!(
+                    "SESSION_SECRET must be at least {MIN_SECRET_BYTES} bytes"
+                ));
+            }
+            auth.share_secret = Some(secret.into_bytes());
+        }
+        Ok(auth)
     }
 
     pub fn is_disabled(&self) -> bool {
         matches!(self.mode, Mode::Disabled)
     }
 
-    fn client_ip(&self, request: &Request) -> IpAddr {
+    pub fn client_ip(&self, request: &Request) -> IpAddr {
         let peer = request
             .extensions()
             .get::<ConnectInfo<SocketAddr>>()
@@ -249,7 +338,7 @@ fn cookie(value: &str, max_age: i64) -> String {
 
 /// Failed logins per client in a sliding window, kept in memory.
 #[derive(Default)]
-struct Limiter(Mutex<HashMap<IpAddr, Vec<Instant>>>);
+pub struct Limiter(Mutex<HashMap<IpAddr, Vec<Instant>>>);
 
 /// An IPv6 client usually holds a whole /64, so that is what gets limited.
 fn limit_key(ip: IpAddr) -> IpAddr {
@@ -262,7 +351,7 @@ fn limit_key(ip: IpAddr) -> IpAddr {
 impl Limiter {
     /// Counts an attempt as failed before the password is checked, so parallel
     /// requests cannot all slip through. `Err` is how long to wait.
-    fn reserve(&self, ip: IpAddr, now: Instant) -> Result<(), Duration> {
+    pub fn reserve(&self, ip: IpAddr, now: Instant) -> Result<(), Duration> {
         let mut clients = self
             .0
             .lock()
@@ -293,7 +382,7 @@ impl Limiter {
     }
 
     /// Takes back a reservation that turned out not to be a failure.
-    fn release(&self, ip: IpAddr, at: Instant) {
+    pub fn release(&self, ip: IpAddr, at: Instant) {
         let mut clients = self
             .0
             .lock()
@@ -357,30 +446,9 @@ async fn try_login(auth: Arc<Auth>, request: Request) -> Response {
         return error(StatusCode::BAD_REQUEST, "invalid request");
     };
 
-    let checked = {
-        let Ok(_permit) = auth.hashing.acquire().await else {
-            return error(StatusCode::INTERNAL_SERVER_ERROR, "internal error");
-        };
-        let hash = hash.clone();
-        tokio::task::spawn_blocking(move || {
-            PasswordHash::new(&hash).is_ok_and(|parsed| {
-                Argon2::default()
-                    .verify_password(body.password.as_bytes(), &parsed)
-                    .is_ok()
-            })
-        })
-        .await
-    };
-    match checked {
-        Ok(true) => {}
-        Ok(false) => {
-            tracing::warn!("failed admin login from {ip}");
-            return error(StatusCode::UNAUTHORIZED, "incorrect password");
-        }
-        Err(join) => {
-            tracing::error!("password check failed: {join}");
-            return error(StatusCode::INTERNAL_SERVER_ERROR, "internal error");
-        }
+    if !auth.verify_secret(hash.clone(), body.password).await {
+        tracing::warn!("failed admin login from {ip}");
+        return error(StatusCode::UNAUTHORIZED, "incorrect password");
     }
 
     auth.limiter.release(ip, now);

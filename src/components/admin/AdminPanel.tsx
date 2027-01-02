@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Album, Media, NewAlbum, StorageUse, UploadResult } from '../../lib/api'
+import type { Album, AlbumChange, Media, NewAlbum, StorageUse, UploadResult } from '../../lib/api'
 import {
+  addEmbed,
   createAlbum,
   deleteMedia,
   getStorage,
@@ -9,9 +10,12 @@ import {
   logout,
   rejectionReason,
   SessionError,
+  updateAlbum,
   uploadBatch,
 } from '../../lib/api'
 import { AlbumPicker } from './AlbumPicker'
+import { AlbumTools } from './AlbumTools'
+import { DriveSync } from './DriveSync'
 import { MediaGrid } from './MediaGrid'
 import { StorageMeter } from './StorageMeter'
 import type { UploadProgress } from './UploadZone'
@@ -59,6 +63,22 @@ export function AdminPanel({ initialFiles, initialError, onSignedOut }: {
       setAlbums(current => [created, ...current])
       setAlbumId(created.id)
       setError(null)
+      return true
+    }
+    catch (cause) {
+      handle(cause)
+      return false
+    }
+  }
+
+  const selected = albums.find(entry => entry.id === albumId)
+  const reload = useCallback(() => void load(), [load])
+
+  const attempt = async (action: () => Promise<unknown>) => {
+    try {
+      await action()
+      setError(null)
+      await load()
       return true
     }
     catch (cause) {
@@ -155,6 +175,17 @@ export function AdminPanel({ initialFiles, initialError, onSignedOut }: {
         onSelect={setAlbumId}
         onCreate={onCreate}
       />
+
+      <DriveSync onError={handle} onFinished={reload} />
+
+      {selected && (
+        <AlbumTools
+          key={selected.id}
+          album={selected}
+          onUpdate={(change: AlbumChange) => attempt(() => updateAlbum(selected.id, change))}
+          onEmbed={(url, alt) => attempt(() => addEmbed(selected.id, url, alt))}
+        />
+      )}
 
       <UploadZone
         onFiles={chosen => void onFiles(chosen)}

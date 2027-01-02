@@ -11,7 +11,7 @@ export default defineConfig({
   // The admin panel calls the Rust server (`cd server && cargo run`).
   server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
   ssgOptions: {
-    // /gallery -> dist/gallery/index.html, so Netlify serves the extensionless
+    // /gallery -> dist/gallery/index.html, so the server answers the extensionless
     // URLs the redirects point at without any rewrite rules.
     dirStyle: 'nested',
     script: 'defer',

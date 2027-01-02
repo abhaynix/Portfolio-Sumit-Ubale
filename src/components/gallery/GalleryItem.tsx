@@ -13,7 +13,7 @@ export function GalleryItem({ item, index, onOpen }: {
   onOpen: (index: number) => void
 }) {
   const articleRef = useRef<HTMLElement>(null)
-  const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading')
+  const [state, setState] = useState<'loading' | 'loaded' | 'error'>(item.embedUrl ? 'loaded' : 'loading')
   const isVideo = item.type === 'video'
 
   const className = [
@@ -51,11 +51,13 @@ export function GalleryItem({ item, index, onOpen }: {
         }
       }}
     >
-      {isVideo
+      {item.embedUrl
+        ? <div className="gallery-media gallery-media--embed" />
+        : isVideo
         ? (
             <VideoItem
               src={item.src}
-              poster={item.poster}
+              poster={item.poster ?? item.thumbSrc}
               containerRef={articleRef}
               onLoaded={() => setState('loaded')}
             />
@@ -64,7 +66,7 @@ export function GalleryItem({ item, index, onOpen }: {
             <img
               ref={settled}
               className="gallery-media"
-              src={item.src}
+              src={item.thumbSrc || item.src}
               alt={item.alt || item.title || 'Portfolio image'}
               loading="lazy"
               decoding="async"

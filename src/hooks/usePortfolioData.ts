@@ -1,19 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import type { PortfolioData } from '../types/portfolio'
 
-/** Same URL the static site fetched — public/data/portfolio.json is served as-is. */
-export const PORTFOLIO_URL = '/data/portfolio.json'
+export const PORTFOLIO_URL = '/api/portfolio'
 
 async function fetchPortfolio(): Promise<PortfolioData> {
   const response = await fetch(PORTFOLIO_URL)
-  if (!response.ok) throw new Error(`portfolio.json ${response.status}`)
+  if (!response.ok) throw new Error(`Portfolio request failed (${response.status})`)
   return response.json() as Promise<PortfolioData>
 }
 
 /**
- * portfolio.json is a static, developer-maintained file: fetch it once and
- * keep it for the session. React Query replaces the hand-rolled
- * sessionStorage cache the three old loaders each had their own copy of.
+ * Fetched once per visit. Queries do not run while vite-react-ssg prerenders,
+ * so no media list is baked into the HTML and the build needs no API.
  */
 export function usePortfolioData() {
   return useQuery({

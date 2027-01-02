@@ -8,7 +8,6 @@ Disallow: /Python/
 Disallow: /.agent/
 Disallow: /node_modules/
 Disallow: /admin
-Disallow: /.netlify/
 
 # Block sensitive files
 Disallow: /.env

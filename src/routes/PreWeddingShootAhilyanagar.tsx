@@ -116,9 +116,9 @@ export function PreWeddingShootAhilyanagar() {
       >
         <LandingGalleryStrip
           images={[
-            { src: 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?w=500&q=80', alt: 'Pre-wedding shoot Ahilyanagar couple' },
-            { src: 'https://exdevx.sirv.com/3.jpg?w=500&q=80', alt: 'Pre-wedding photography Maharashtra' },
-            { src: 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?w=500&q=80', alt: 'Outdoor pre-wedding shoot Shrigonda' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp', alt: 'Pre-wedding shoot Ahilyanagar couple' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771008378/GMP08326_ukawqp.jpg', alt: 'Pre-wedding photography Maharashtra' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp', alt: 'Outdoor pre-wedding shoot Shrigonda' },
           ]}
           cta={{
             to: '/portfolio?category=pre-wedding-photos-and-videos',

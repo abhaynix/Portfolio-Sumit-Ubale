@@ -23,7 +23,7 @@
 .lp-hero-bg {
   position: absolute;
   inset: 0;
-  background-image: url('https://exdevx.sirv.com/IMG_Hero_peub99.webp?profile=true&w=1400&q=80');
+  background-image: url('https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp');
   background-size: cover;
   background-position: center var(--lp-hero-focus, 30%);
   opacity: var(--lp-hero-opacity, 0.45);

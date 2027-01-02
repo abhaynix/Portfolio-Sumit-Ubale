@@ -27,7 +27,9 @@ export function MediaCard({ file, onDelete }: {
   return (
     <li className={`media-card${deleting ? ' is-deleting' : ''}`}>
       <div className="media-preview">
-        {file.kind === 'video'
+        {file.embedUrl
+          ? <iframe src={file.embedUrl} title={file.alt} loading="lazy" allowFullScreen />
+          : file.kind === 'video'
           ? (
               // The poster is the stored thumbnail, so nothing else is fetched
               // until playback.

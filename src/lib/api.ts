@@ -5,7 +5,7 @@
 
 import type { CompressedImage, CompressorReply } from '../workers/imageCompressor.worker'
 
-export type Visibility = 'public' | 'unlisted' | 'private'
+export type Visibility = 'public' | 'unlisted' | 'pin' | 'private'
 
 export interface Album {
   id: string
@@ -25,15 +25,42 @@ export interface NewAlbum {
   visibility: Visibility
   driveDownloadUrl?: string
   expiresAt?: number
+  pin?: string
+}
+
+export interface AlbumChange {
+  visibility?: Visibility
+  pin?: string
+  driveDownloadUrl?: string
+  expiresInDays?: number
+}
+
+export interface DriveFolder {
+  path: string
+  total: number
+  synced: number
+  safeToDelete: boolean
+  note: string
+}
+
+export interface DriveStatus {
+  configured: boolean
+  running: boolean
+  finishedAt: number | null
+  error: string | null
+  imported: number
+  failures: { path: string, reason: string }[]
+  folders: DriveFolder[]
 }
 
 export interface Media {
   id: string
   albumSlug: string
   kind: 'image' | 'video'
-  /** Time-limited URLs. For a video the thumbnail is its poster frame. */
+  /** CDN URLs, empty for an embed. For a video the thumbnail is its poster. */
   thumbUrl: string
   displayUrl: string
+  embedUrl: string | null
   bytesStored: number
   alt: string
   /** Epoch seconds. */
@@ -68,7 +95,7 @@ export const ACCEPT_ATTRIBUTE = ACCEPTED_EXTENSIONS.map(ext => `.${ext}`).join('
 export const MAX_VIDEO_BYTES = 20 * 1024 * 1024
 export const VIDEO_TOO_LARGE_HINT
   = 'Videos over 20 MB are not stored here. For full wedding films, upload to YouTube or Vimeo as '
-    + 'unlisted and keep the embed URL (this panel cannot save it yet).'
+    + 'unlisted and add the link below.'
 
 /** Photos processed at once. Each one is tens of megabytes when decoded. */
 const CONCURRENCY = 2
@@ -89,7 +116,7 @@ async function send(path: string, method = 'GET', body?: unknown): Promise<Respo
 }
 
 async function read<T>(response: Response): Promise<T> {
-  if (response.status === 204) return undefined as T
+  if (response.status === 204 || (response.ok && response.headers.get('content-length') === '0')) return undefined as T
   const payload = await response.json().catch(() => null) as { error?: string } | null
   if (!response.ok || payload === null) {
     throw new Error(payload?.error ?? `Request failed (${response.status})`)
@@ -114,6 +141,12 @@ export async function logout(): Promise<void> {
 
 export const listAlbums = () => call<Album[]>('/albums')
 export const createAlbum = (album: NewAlbum) => call<Album>('/albums', 'POST', album)
+export const updateAlbum = (id: string, change: AlbumChange) =>
+  call<Album>(`/albums/${id}`, 'PATCH', change)
+export const addEmbed = (albumId: string, url: string, alt: string) =>
+  call<unknown>('/media/embed', 'POST', { albumId, url, alt })
+export const startDriveSync = () => call<unknown>('/drive/sync', 'POST')
+export const getDriveStatus = () => call<DriveStatus>('/drive/status')
 export const listMedia = () => call<Media[]>('/media')
 export const deleteMedia = (media: Media) => call<void>(`/media/${media.id}`, 'DELETE')
 export const getStorage = () => call<StorageUse>('/storage')

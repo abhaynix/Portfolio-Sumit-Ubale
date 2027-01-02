@@ -5,8 +5,7 @@ import { Seo } from '../lib/seo'
 /**
  * Client-side 404. Reached when in-app navigation lands on an unknown path.
  *
- * Note: a direct hit on an unknown URL is answered by Netlify, not by this
- * route — there is no dist/404.html yet, so Netlify serves its own page.
+ * The server answers unknown URLs with the prerendered /404 page and a 404 status.
  */
 export function NotFound() {
   return (

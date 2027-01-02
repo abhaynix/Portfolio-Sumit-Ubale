@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use super::*;
-use crate::{auth::Auth, cloudflare::Cloudflare, db};
+use crate::{auth::Auth, cloudflare::Cloudflare};
 
 /// Stands in for B2: answers HEAD with a stored size and records deletes.
 #[derive(Clone, Default)]
@@ -64,15 +64,8 @@ impl Api {
     async fn new(soft_limit_bytes: u64) -> Self {
         let fake = FakeB2::default();
         let endpoint = fake.start().await;
-        let conn = Connection::open_in_memory().unwrap();
-        db::init(&conn).unwrap();
-        let state = AppState {
-            db: Arc::new(Mutex::new(conn)),
-            b2: Some(Arc::new(b2::test_client(&endpoint))),
-            soft_limit_bytes,
-            auth: Arc::new(Auth::disabled()),
-            cloudflare: None,
-        };
+        let mut state = AppState::for_test(Some(b2::test_client(&endpoint)), Auth::disabled());
+        state.soft_limit_bytes = soft_limit_bytes;
         Self { state, fake }
     }
 
@@ -239,7 +232,7 @@ async fn upload_commit_and_delete() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(listed[0]["albumSlug"], "haldi");
     let url = listed[0]["thumbUrl"].as_str().unwrap();
-    assert!(url.contains(thumb) && url.contains("X-Amz-Signature="));
+    assert_eq!(url, format!("https://media.supf.in/{thumb}"));
 
     let uri = format!("/media/{}", committed["id"].as_str().unwrap());
     assert_eq!(
@@ -353,7 +346,7 @@ async fn media_stays_listed_when_b2_refuses_the_delete() {
 }
 
 #[tokio::test]
-async fn changes_purge_the_portfolio_and_album_urls() {
+async fn changes_purge_the_portfolio_url() {
     let (sent, mut purges) = tokio::sync::mpsc::unbounded_channel();
     let cloudflare = Router::new().fallback(move |request: Request| {
         let sent = sent.clone();
@@ -376,10 +369,7 @@ async fn changes_purge_the_portfolio_and_album_urls() {
         "zone".to_owned(),
         "token".to_owned(),
     )));
-    let expected = json!({ "files": [
-        "https://supf.in/api/portfolio",
-        "https://supf.in/api/portfolio/albums/haldi",
-    ]});
+    let expected = json!({ "files": ["https://supf.in/api/portfolio"] });
     let mut next = async || {
         let purge = tokio::time::timeout(std::time::Duration::from_secs(5), purges.recv());
         assert_eq!(purge.await.unwrap().unwrap(), expected);
@@ -397,4 +387,80 @@ async fn changes_purge_the_portfolio_and_album_urls() {
     api.call("DELETE", &format!("/albums/{album}"), Value::Null)
         .await;
     next().await;
+}
+
+#[tokio::test]
+async fn embeds_accept_only_youtube_and_vimeo() {
+    for (link, player) in [
+        (
+            "https://youtu.be/abc_-1",
+            "https://www.youtube-nocookie.com/embed/abc_-1",
+        ),
+        (
+            "https://www.youtube.com/watch?v=xyz",
+            "https://www.youtube-nocookie.com/embed/xyz",
+        ),
+        (
+            "https://vimeo.com/123/abc",
+            "https://player.vimeo.com/video/123?h=abc",
+        ),
+        (
+            "https://player.vimeo.com/video/123",
+            "https://player.vimeo.com/video/123",
+        ),
+    ] {
+        assert_eq!(embed_url(link).as_deref(), Some(player), "{link}");
+    }
+    for bad in [
+        "http://youtu.be/abc",
+        "https://youtube.com.evil.com/watch?v=a",
+        "https://youtu.be/a%22b",
+        "https://vimeo.com/abc",
+        "javascript:alert(1)",
+    ] {
+        assert_eq!(embed_url(bad), None, "{bad}");
+    }
+
+    let api = Api::new(DEFAULT_SOFT_LIMIT_BYTES).await;
+    let album = api.album().await;
+    let body = json!({ "albumId": album, "url": "https://youtu.be/abc", "alt": "Film" });
+    assert_eq!(
+        api.call("POST", "/media/embed", body).await.0,
+        StatusCode::CREATED
+    );
+    // Nothing stored, so deleting needs no B2 request.
+    let uri = format!("/albums/{album}");
+    assert_eq!(
+        api.call("DELETE", &uri, Value::Null).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert!(api.fake.deleted.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn albums_can_be_updated_and_pin_albums_need_a_pin() {
+    let api = Api::new(DEFAULT_SOFT_LIMIT_BYTES).await;
+    let album = api.album().await;
+    let uri = format!("/albums/{album}");
+    let patch = |body| api.call("PATCH", &uri, body);
+
+    assert_eq!(
+        patch(json!({ "visibility": "pin" })).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        patch(json!({ "pin": "12" })).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let (status, updated) = patch(json!({ "visibility": "pin", "pin": "246810",
+        "expiresInDays": 30, "driveDownloadUrl": "https://drive.google.com/a" }))
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["visibility"], "pin");
+    assert!(updated["expiresAt"].as_i64().unwrap() > Utc::now().timestamp());
+    assert!(!updated.to_string().contains("argon2"));
+
+    let (_, cleared) = patch(json!({ "driveDownloadUrl": "", "expiresInDays": 0 })).await;
+    assert_eq!(cleared["driveDownloadUrl"], Value::Null);
+    assert_eq!(cleared["expiresAt"], Value::Null);
 }

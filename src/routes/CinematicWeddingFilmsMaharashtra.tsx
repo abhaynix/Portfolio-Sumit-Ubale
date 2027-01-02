@@ -148,9 +148,9 @@ export function CinematicWeddingFilmsMaharashtra() {
         <LandingGalleryStrip
           wide
           images={[
-            { src: 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?w=800&q=80', alt: 'Cinematic wedding film still Maharashtra' },
-            { src: 'https://exdevx.sirv.com/3.jpg?w=800&q=80', alt: 'Wedding highlight reel frame Pune' },
-            { src: 'https://exdevx.sirv.com/IMG_Hero_peub99.webp?w=800&q=80', alt: 'Wedding cinematography still Mumbai' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp', alt: 'Cinematic wedding film still Maharashtra' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771008378/GMP08326_ukawqp.jpg', alt: 'Wedding highlight reel frame Pune' },
+            { src: 'https://res.cloudinary.com/portfolio-sumit-ubale/image/upload/v1771091727/IMG_Hero_peub99.webp', alt: 'Wedding cinematography still Mumbai' },
           ]}
           cta={{ to: '/portfolio?category=cinematics', label: 'Watch Films in Portfolio' }}
         />
